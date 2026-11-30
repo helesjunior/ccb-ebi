@@ -4,10 +4,12 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Domain\Auditoria\Contracts\RegistrarEvento;
 use App\Domain\Identidade\Services\ContextoAtuacao;
+use App\Domain\Organizacao\Contracts\ConsultarEbi;
 use App\Domain\Organizacao\Contracts\ConsultarOrganizacao;
 use App\Domain\Participantes\Contracts\AvaliarElegibilidade;
 use App\Domain\Participantes\Contracts\GerirParticipante;
 use App\Domain\Participantes\Contracts\GerirVinculoResponsavel;
+use App\Http\Requests\Participantes\CadastrarDependenteRequest;
 use App\Http\Requests\Participantes\ListarVinculosRequest;
 use App\Http\Requests\Participantes\PedirVinculoPorMatriculaRequest;
 use App\Http\Requests\Participantes\SolicitarVinculoRequest;
@@ -19,6 +21,7 @@ use App\Support\Participantes\VisibilidadeVinculoResponsavel;
 use App\Support\ProblemException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Vinculos do responsavel (RF-03). A criacao do vinculo parte do responsavel
@@ -35,6 +38,7 @@ class GuardianController
         private readonly RegistrarEvento $auditoria,
         private readonly AvaliarElegibilidade $elegibilidade,
         private readonly ConsultarOrganizacao $organizacao,
+        private readonly ConsultarEbi $ebis,
     ) {}
 
     public function store(SolicitarVinculoRequest $request, string $participantId): JsonResponse
@@ -101,6 +105,40 @@ class GuardianController
         }
 
         return response()->json(['status' => 'enviado'], 202);
+    }
+
+    /**
+     * O responsavel cadastra a crianca e abre o pedido de vinculo numa so
+     * transacao. A igreja de referencia vem do EBI escolhido.
+     */
+    public function cadastrarDependente(CadastrarDependenteRequest $request): JsonResponse
+    {
+        $usuarioId = (string) $request->user()?->getAuthIdentifier();
+        $dados = $request->validated();
+        $igrejaId = $this->ebis->dados((string) $dados['ebi_id'])?->igrejaId;
+        $escopo = $this->escopos->daIgreja($igrejaId);
+
+        [$participante, $vinculo] = DB::transaction(function () use ($usuarioId, $dados, $igrejaId, $escopo): array {
+            $participante = $this->participantes->cadastrar($usuarioId, [
+                'nome' => $dados['nome'],
+                'nome_social' => $dados['nome_social'] ?? null,
+                'data_nascimento' => $dados['data_nascimento'],
+                'igreja_referencia_id' => $igrejaId,
+            ], $escopo);
+
+            $vinculo = $this->vinculos->solicitar($usuarioId, (string) $participante->id, [
+                'nome' => $dados['responsavel_nome'],
+                'telefone' => $dados['responsavel_telefone'] ?? null,
+                'tipo_relacao' => $dados['tipo_relacao'],
+            ], $escopo, 'responsavel');
+
+            return [$participante, $vinculo];
+        });
+
+        return response()->json([
+            'participante' => (new ParticipanteResource($participante))->resolve($request),
+            'vinculo' => (new ResponsavelParticipanteResource($vinculo))->resolve($request),
+        ], 201);
     }
 
     /** Dependentes do ator autenticado (autorizacao por propriedade, CA-04). */
