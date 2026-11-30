@@ -9,6 +9,7 @@ use App\Domain\Participantes\Contracts\AvaliarElegibilidade;
 use App\Domain\Participantes\Contracts\GerirParticipante;
 use App\Domain\Participantes\Contracts\GerirVinculoResponsavel;
 use App\Http\Requests\Participantes\ListarVinculosRequest;
+use App\Http\Requests\Participantes\PedirVinculoPorMatriculaRequest;
 use App\Http\Requests\Participantes\SolicitarVinculoRequest;
 use App\Http\Resources\ParticipanteResource;
 use App\Http\Resources\ResponsavelParticipanteResource;
@@ -59,6 +60,47 @@ class GuardianController
         );
 
         return (new ResponsavelParticipanteResource($vinculo))->response()->setStatusCode(201);
+    }
+
+    /**
+     * Pedido pela matricula e data de nascimento (RF-03). A resposta e a mesma
+     * com ou sem correspondencia, para nao revelar se a crianca existe.
+     */
+    public function pedirPorMatricula(PedirVinculoPorMatriculaRequest $request): JsonResponse
+    {
+        $usuarioId = (string) $request->user()?->getAuthIdentifier();
+        $p = $this->participantes->porMatriculaEData(
+            (string) $request->validated('matricula'),
+            (string) $request->validated('data_nascimento'),
+        );
+
+        if ($p === null) {
+            // Sem matricula nem data: a trilha nao guarda o alvo (LGPD).
+            $this->auditoria->registrar([
+                'acao' => 'vinculo.pedido_sem_correspondencia',
+                'recurso' => 'vinculo_responsavel',
+                'ator_id' => $usuarioId,
+                'origem' => 'api',
+                'escopo' => null,
+                'motivo' => null,
+                'metadados_minimizados' => [],
+                'ocorrido_em' => now(),
+            ]);
+        } else {
+            $this->vinculos->solicitar(
+                $usuarioId,
+                (string) $p->id,
+                [
+                    'nome' => $request->validated('responsavel_nome'),
+                    'telefone' => $request->validated('responsavel_telefone'),
+                    'tipo_relacao' => $request->validated('tipo_relacao'),
+                ],
+                $this->escopos->daIgreja($p->igreja_referencia_id),
+                'responsavel',
+            );
+        }
+
+        return response()->json(['status' => 'enviado'], 202);
     }
 
     /** Dependentes do ator autenticado (autorizacao por propriedade, CA-04). */

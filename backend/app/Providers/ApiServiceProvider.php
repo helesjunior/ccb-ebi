@@ -29,6 +29,11 @@ class ApiServiceProvider extends ServiceProvider
             return Limit::perMinute(60)->by($request->user()?->id ?: $request->ip());
         });
 
+        // Pedidos de vinculo do responsavel: contador unico nas rotas /me/... .
+        RateLimiter::for('pedido-vinculo', function (Request $r): Limit {
+            return Limit::perHour(10)->by('conta:'.$r->user()?->id);
+        });
+
         // Autorizacao por operacao (CA-03): as abilities de Gate delegam a
         // Policy, que consulta o nucleo AutorizarOperacao com o ContextoAtuacao.
         Gate::define(Operacoes::ORGANIZACAO_LER, [OrganizacaoPolicy::class, 'ler']);

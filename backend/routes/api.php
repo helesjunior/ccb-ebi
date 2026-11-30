@@ -197,6 +197,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
         Route::middleware(IdempotenciaMiddleware::class)->group(function (): void {
             Route::post('participants/{participantId}/guardians', [GuardianController::class, 'store'])
                 ->name('guardians.store');
+            Route::post('me/guardian-requests', [GuardianController::class, 'pedirPorMatricula'])
+                ->middleware('throttle:pedido-vinculo')->name('me.guardian-requests.store');
         });
         Route::get('me/participants', [GuardianController::class, 'meusDependentes'])
             ->name('me.participants.index');

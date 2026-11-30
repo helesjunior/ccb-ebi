@@ -74,15 +74,20 @@ class MeController
     {
         $contexto = $request->attributes->get('contexto_atuacao');
 
-        /** @var array<int, array{tipo_escopo: string, escopo_id: string}> $alvos */
-        $alvos = $contexto instanceof ContextoAtuacao
-            ? [['tipo_escopo' => $contexto->tipoEscopo, 'escopo_id' => $contexto->escopoId]]
-            : $this->vinculos->vigentesDoUsuario($this->usuario($request));
-
         $porId = [];
-        foreach ($alvos as $alvo) {
-            foreach ($this->ebis->listarPorEscopo($alvo['tipo_escopo'], $alvo['escopo_id']) as $ebi) {
-                $porId[$ebi->id] ??= $ebi;
+        if ($contexto instanceof ContextoAtuacao && $contexto->papelCodigo === 'responsavel') {
+            // Seletor do cadastro da crianca: qualquer EBI ativa do pais.
+            $porId = $this->ebis->todasAtivas();
+        } else {
+            /** @var array<int, array{tipo_escopo: string, escopo_id: string}> $alvos */
+            $alvos = $contexto instanceof ContextoAtuacao
+                ? [['tipo_escopo' => $contexto->tipoEscopo, 'escopo_id' => $contexto->escopoId]]
+                : $this->vinculos->vigentesDoUsuario($this->usuario($request));
+
+            foreach ($alvos as $alvo) {
+                foreach ($this->ebis->listarPorEscopo($alvo['tipo_escopo'], $alvo['escopo_id']) as $ebi) {
+                    $porId[$ebi->id] ??= $ebi;
+                }
             }
         }
 
