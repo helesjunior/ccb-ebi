@@ -91,6 +91,7 @@ class GuardianController
             (string) $request->user()?->getAuthIdentifier(),
             $this->contexto($request),
             (string) ($request->validated('validacao') ?? 'pendente'),
+            $request->validated('participante_id'),
         );
 
         // Leitura identificavel (nome/matricula do participante): a finalidade

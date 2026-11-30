@@ -24,11 +24,16 @@ class VisibilidadeVinculoResponsavel
 
     /**
      * @param  string  $validacao  pendente | aprovada | aguardando_documento | recusada | todos
+     * @param  string|null  $participanteId  filtra os vinculos de uma crianca
      * @return array<int, ResponsavelParticipante>
      */
-    public function listar(string $atorId, ?ContextoAtuacao $contexto, string $validacao): array
+    public function listar(string $atorId, ?ContextoAtuacao $contexto, string $validacao, ?string $participanteId = null): array
     {
         $query = ResponsavelParticipante::query()->with('participante');
+
+        if ($participanteId !== null) {
+            $query->where('participante_id', $participanteId);
+        }
 
         if ($validacao !== 'todos') {
             $query->where('validacao', $validacao);
@@ -47,8 +52,11 @@ class VisibilidadeVinculoResponsavel
                     return true;
                 }
 
+                // Sem igreja de referencia, o territorio e o dos EBIs com
+                // presenca valida da crianca (ligado, P2).
                 return $vinculo->participante !== null
-                    && $this->autorizacao->pode($contexto, $atorId, $vinculo->participante, Operacoes::VINCULO_GERENCIAR);
+                    && ($this->autorizacao->pode($contexto, $atorId, $vinculo->participante, Operacoes::VINCULO_GERENCIAR)
+                        || $this->autorizacao->ligado($contexto, $vinculo->participante, Operacoes::VINCULO_GERENCIAR));
             });
 
         return $visiveis->unique('id')->values()->all();

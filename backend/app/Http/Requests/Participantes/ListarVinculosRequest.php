@@ -20,6 +20,7 @@ class ListarVinculosRequest extends FormRequest
                 'pendente', 'aprovada', 'aguardando_documento', 'recusada', 'todos',
             ])],
             'finalidade' => ['required', 'string', 'max:120'],
+            'participante_id' => ['nullable', 'string', 'max:26'],
         ];
     }
 }
