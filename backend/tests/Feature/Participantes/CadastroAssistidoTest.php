@@ -91,3 +91,24 @@ it('registra consentimento do cadastro assistido com usuario nulo', function () 
     expect($manifestacao->usuario_id)->toBeNull();
     expect($manifestacao->origem)->toBe('assistido');
 });
+
+it('B35: o responsavel recebe 403 no cadastro assistido; a coordenadora continua', function () {
+    $responsavel = criarUsuarioComPapel('responsavel', 'central', 'c1');
+    $corpo = fn () => [
+        'nome' => 'Davi Souza', 'data_nascimento' => '2015-04-01', 'responsavel_nome' => 'Marta Souza', 'tipo_relacao' => 'mae',
+        'evidencia' => UploadedFile::fake()->createWithContent('termo.pdf', "%PDF-1.4\n%EOF\n"),
+    ];
+
+    $this->post('/api/v1/participants/assisted', $corpo(), [
+        'Authorization' => 'Bearer '.$responsavel->createToken('t')->plainTextToken, 'Accept' => 'application/json',
+    ])->assertStatus(403)->assertJsonPath('code', 'acesso_negado');
+
+    expect(Participante::query()->count())->toBe(0)
+        ->and(ResponsavelParticipante::query()->count())->toBe(0)
+        ->and(ManifestacaoPrivacidade::query()->count())->toBe(0)
+        ->and(Arquivo::query()->count())->toBe(0)
+        ->and(Storage::disk('quarentena')->allFiles())->toBe([]);
+
+    app('auth')->forgetGuards();
+    $this->post('/api/v1/participants/assisted', $corpo(), $this->auth + ['Accept' => 'application/json'])->assertCreated();
+});
