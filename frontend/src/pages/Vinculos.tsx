@@ -219,14 +219,19 @@ export function Vinculos({
     const id = pedido.id ?? ''
     if (decisao === 'aprovar' && pedido.solicitado_como === 'responsavel') {
       setOcupado(true)
-      const { data } = await api.GET('/guardian-requests', {
+      const { data, error } = await api.GET('/guardian-requests', {
         params: {
           query: { validacao: 'aprovada', participante_id: pedido.participante_id, finalidade: FINALIDADE },
         },
         headers: cabecalhos(),
       })
       setOcupado(false)
-      const semConta = (Array.isArray(data) ? data : (data?.data ?? [])).filter((v) => v.usuario_id === null)
+      // Sem a lista, nao aprova: a escolha de vinculo assumido seria perdida.
+      if (error || !data) {
+        setErro(lerErro(error, 'Não foi possível decidir o vínculo.').detail)
+        return
+      }
+      const semConta = (Array.isArray(data) ? data : (data.data ?? [])).filter((v) => v.usuario_id === null)
       if (semConta.length > 0) {
         setAprovacao({ id, semConta, escolha: '', erro: null })
         return

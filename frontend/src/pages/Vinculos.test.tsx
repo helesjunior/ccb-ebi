@@ -146,6 +146,20 @@ describe('aprovacao assumindo vinculo sem conta', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
+  it('falha ao buscar os aprovados nao aprova', async () => {
+    responder(pedido('responsavel'), [])
+    const base = get.getMockImplementation()!
+    get.mockImplementation((rota: string, opcoes: { params: { query: { validacao: string } } }) =>
+      opcoes.params.query.validacao === 'aprovada'
+        ? Promise.resolve({ error: { status: 500, detail: 'Falha.' } })
+        : base(rota, opcoes),
+    )
+    await aprovar()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Falha.')
+    expect(patch).not.toHaveBeenCalled()
+  })
+
   it('F13 pedido registrado pela coordenacao aprova direto', async () => {
     responder(pedido('coordenadora'), [semConta])
     await aprovar()
