@@ -13,8 +13,9 @@ vi.mock('../api/client', () => ({
 }))
 
 import { PedirVinculo } from './PedirVinculo'
+import type { ContextoAtuacao } from '../api/sessao'
 
-const escopo = { papel: 'responsavel', tipo_escopo: 'central', escopo_id: 'c1' }
+const escopo: ContextoAtuacao = { papel: 'responsavel', tipo_escopo: 'central', escopo_id: 'c1' }
 const LEVAR =
   'Pedido enviado. Leve um documento que comprove a relação à coordenação do EBI que a criança frequenta.'
 
