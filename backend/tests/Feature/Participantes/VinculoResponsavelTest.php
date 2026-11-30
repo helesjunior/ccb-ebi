@@ -255,3 +255,78 @@ it('B10b: coordenadora registra mae e pai da mesma crianca', function () {
         ->and($vinculos->pluck('validacao')->unique()->all())->toBe(['pendente'])
         ->and($vinculos->pluck('solicitado_como')->unique()->all())->toBe(['coordenadora']);
 });
+function pedidoDoResponsavel($test): ResponsavelParticipante
+{
+    return ResponsavelParticipante::factory()->create([
+        'participante_id' => $test->crianca->id,
+        'usuario_id' => $test->responsavel->id,
+        'solicitado_como' => 'responsavel',
+    ]);
+}
+
+it('B22: aprovar assumindo o vinculo sem conta encerra o antigo e registra o log', function () {
+    $this->crianca = participanteNaIgreja($this->igreja);
+    $v0 = ResponsavelParticipante::factory()->aprovado()->create(['participante_id' => $this->crianca->id, 'usuario_id' => null]);
+    $p = pedidoDoResponsavel($this);
+
+    $this->patchJson("/api/v1/guardian-requests/{$p->id}", ['decisao' => 'aprovar', 'assumir_vinculo_id' => $v0->id], $this->authCoord)
+        ->assertOk()->assertJsonPath('validacao', 'aprovada');
+
+    $v0 = $v0->fresh();
+    expect($v0->fim->toDateString())->toBe(now()->toDateString())
+        ->and($v0->validacao)->toBe('aprovada');
+
+    $log = SolicitacaoVinculo::query()->where('responsavel_participante_id', $v0->id)->sole();
+    expect($log->usuario_id)->toBe($this->coordenadora->id)
+        ->and($log->tipo)->toBe(SolicitacaoVinculo::TIPO_REVOGACAO)
+        ->and($log->status)->toBe(SolicitacaoVinculo::STATUS_RECUSADA)
+        ->and($log->decidido_por)->toBe($this->coordenadora->id);
+
+    $evento = EventoAuditoria::query()->where('acao', 'vinculo.decidido')->sole();
+    expect($evento->metadados_minimizados['assumiu_vinculo_id'])->toBe($v0->id);
+
+    app('auth')->forgetGuards();
+    $this->getJson('/api/v1/me/participants', $this->authResp)->assertOk()->assertJsonPath('data.0.id', $this->crianca->id);
+});
+
+it('B23: alvo invalido da 422 e nada muda', function (string $caso) {
+    $this->crianca = participanteNaIgreja($this->igreja);
+    $p = pedidoDoResponsavel($this);
+    $alvoId = match ($caso) {
+        'outra crianca' => ResponsavelParticipante::factory()->aprovado()->create(['participante_id' => participanteNaIgreja($this->igreja)->id])->id,
+        'com conta' => ResponsavelParticipante::factory()->aprovado()->create(['participante_id' => $this->crianca->id, 'usuario_id' => criarUsuarioComPapel('responsavel', 'central', 'c1')->id])->id,
+        'encerrado' => ResponsavelParticipante::factory()->aprovado()->create(['participante_id' => $this->crianca->id, 'fim' => now()->subDay()->toDateString()])->id,
+        'o proprio pedido' => $p->id,
+        'inexistente' => (string) Str::ulid(),
+    };
+    $fins = ResponsavelParticipante::query()->whereNotNull('fim')->count();
+
+    $this->patchJson("/api/v1/guardian-requests/{$p->id}", ['decisao' => 'aprovar', 'assumir_vinculo_id' => $alvoId], $this->authCoord)
+        ->assertStatus(422)->assertJsonPath('code', 'vinculo_assumido_invalido');
+
+    expect($p->fresh()->validacao)->toBe('pendente')
+        ->and(ResponsavelParticipante::query()->whereNotNull('fim')->count())->toBe($fins);
+})->with(['outra crianca', 'com conta', 'encerrado', 'o proprio pedido', 'inexistente']);
+
+it('B24: assumir_vinculo_id so vale com aprovar', function () {
+    $this->crianca = participanteNaIgreja($this->igreja);
+    $v0 = ResponsavelParticipante::factory()->aprovado()->create(['participante_id' => $this->crianca->id]);
+    $p = pedidoDoResponsavel($this);
+
+    $this->patchJson("/api/v1/guardian-requests/{$p->id}", ['decisao' => 'recusar', 'assumir_vinculo_id' => $v0->id], $this->authCoord)
+        ->assertStatus(422)->assertJsonPath('code', 'validation_failed');
+});
+
+it('B26: pedido registrado pela coordenacao nao assume vinculo', function () {
+    $this->crianca = participanteNaIgreja($this->igreja);
+    $v0 = ResponsavelParticipante::factory()->aprovado()->create(['participante_id' => $this->crianca->id]);
+    $outra = criarUsuarioComPapel('coordenadora', 'ebi', $this->ebi->id);
+    $p = ResponsavelParticipante::factory()->create([
+        'participante_id' => $this->crianca->id, 'usuario_id' => $outra->id, 'solicitado_como' => 'coordenadora',
+    ]);
+
+    $this->patchJson("/api/v1/guardian-requests/{$p->id}", ['decisao' => 'aprovar', 'assumir_vinculo_id' => $v0->id], $this->authCoord)
+        ->assertStatus(422)->assertJsonPath('code', 'vinculo_assumido_invalido');
+
+    expect($v0->fresh()->fim)->toBeNull()->and($p->fresh()->validacao)->toBe('pendente');
+});

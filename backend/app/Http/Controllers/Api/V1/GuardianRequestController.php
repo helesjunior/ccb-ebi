@@ -49,6 +49,7 @@ class GuardianRequestController
             (string) $request->validated('decisao'),
             $request->validated('motivo'),
             EscopoAuditoria::doContexto($this->contexto($request)),
+            $request->validated('assumir_vinculo_id'),
         );
 
         return (new ResponsavelParticipanteResource($vinculo))->response();

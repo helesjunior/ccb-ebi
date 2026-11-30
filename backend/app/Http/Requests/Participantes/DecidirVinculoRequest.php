@@ -19,6 +19,7 @@ class DecidirVinculoRequest extends FormRequest
         return [
             'decisao' => ['required', 'in:aprovar,recusar,pedir_documento,revogar,contestar'],
             'motivo' => ['nullable', 'string', 'max:500'],
+            'assumir_vinculo_id' => ['nullable', 'string', 'max:26', 'prohibited_unless:decisao,aprovar'],
         ];
     }
 }

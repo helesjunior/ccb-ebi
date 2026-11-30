@@ -73,7 +73,7 @@ class GerenciadorVinculoResponsavel implements GerirVinculoResponsavel
         });
     }
 
-    public function decidir(string $coordenadoraId, string $vinculoId, string $decisao, ?string $motivo = null, ?string $escopo = null): ResponsavelParticipante
+    public function decidir(string $coordenadoraId, string $vinculoId, string $decisao, ?string $motivo = null, ?string $escopo = null, ?string $assumirVinculoId = null): ResponsavelParticipante
     {
         $mapa = [
             'aprovar' => ResponsavelParticipante::VALIDACAO_APROVADA,
@@ -88,7 +88,7 @@ class GerenciadorVinculoResponsavel implements GerirVinculoResponsavel
             throw new ProblemException('decisao_invalida', 'Dados inválidos', 422, 'Decisão de vínculo inválida.');
         }
 
-        return DB::transaction(function () use ($coordenadoraId, $vinculoId, $decisao, $motivo, $mapa, $encerraVinculo, $escopo): ResponsavelParticipante {
+        return DB::transaction(function () use ($coordenadoraId, $vinculoId, $decisao, $motivo, $mapa, $encerraVinculo, $escopo, $assumirVinculoId): ResponsavelParticipante {
             $vinculo = ResponsavelParticipante::query()->find($vinculoId)
                 ?? throw new ProblemException('not_found', 'Recurso não encontrado', 404, 'Vínculo não encontrado.');
 
@@ -101,6 +101,8 @@ class GerenciadorVinculoResponsavel implements GerirVinculoResponsavel
                     'A decisão deve ser feita por outro operador do seu território.',
                 );
             }
+
+            $alvo = $assumirVinculoId === null ? null : $this->alvoAssumido($vinculo, $assumirVinculoId);
 
             if ($encerraVinculo) {
                 $vinculo->fill([
@@ -132,12 +134,45 @@ class GerenciadorVinculoResponsavel implements GerirVinculoResponsavel
                 'motivo' => $motivo,
             ]);
 
+            // O responsavel assume o vinculo sem conta: o antigo e encerrado, nao
+            // apagado (excecao_etaria pode apontar para ele). Sem reabertura.
+            if ($alvo !== null) {
+                $alvo->update(['fim' => now()->toDateString()]);
+                SolicitacaoVinculo::create([
+                    'usuario_id' => $coordenadoraId,
+                    'participante_id' => $alvo->participante_id,
+                    'responsavel_participante_id' => $alvo->id,
+                    'tipo' => SolicitacaoVinculo::TIPO_REVOGACAO,
+                    'status' => SolicitacaoVinculo::STATUS_RECUSADA,
+                    'decidido_por' => $coordenadoraId,
+                    'decidido_em' => now(),
+                    'motivo' => "Assumido pelo vínculo {$vinculo->id}",
+                ]);
+            }
+
             $this->registrar('vinculo.decidido', $coordenadoraId, $vinculo, [
                 'decisao' => $decisao,
+                ...($alvo !== null ? ['assumiu_vinculo_id' => (string) $alvo->id] : []),
             ], $escopo);
 
             return $vinculo;
         });
+    }
+
+    /** Vinculo sem conta vigente da mesma crianca, num pedido feito como responsavel. */
+    private function alvoAssumido(ResponsavelParticipante $pedido, string $alvoId): ResponsavelParticipante
+    {
+        $alvo = $pedido->usuario_id !== null && $pedido->solicitado_como === 'responsavel' && $alvoId !== (string) $pedido->id
+            ? ResponsavelParticipante::query()
+                ->whereKey($alvoId)
+                ->where('participante_id', $pedido->participante_id)
+                ->whereNull('usuario_id')
+                ->where('validacao', ResponsavelParticipante::VALIDACAO_APROVADA)
+                ->whereNull('fim')
+                ->first()
+            : null;
+
+        return $alvo ?? throw new ProblemException('vinculo_assumido_invalido', 'Dados inválidos', 422, 'O vínculo escolhido não é um vínculo sem conta vigente desta criança.');
     }
 
     public function dependentesDe(string $usuarioId): array
