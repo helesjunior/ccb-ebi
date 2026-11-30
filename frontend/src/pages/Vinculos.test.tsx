@@ -86,3 +86,72 @@ describe('aba Pedir vinculo', () => {
     expect(post.mock.calls[0][1].headers['X-Acting-Scope']).toBe(cabecalho)
   })
 })
+
+describe('aprovacao assumindo vinculo sem conta', () => {
+  const pedido = (solicitado_como: string) => ({
+    id: 'p1', participante_id: 'c1', usuario_id: 'u-resp', nome: 'Marta', tipo_relacao: 'mae',
+    validacao: 'pendente', solicitado_como, participante: { nome: 'Ana' },
+  })
+  const semConta = { id: 'v0', participante_id: 'c1', usuario_id: null, nome: 'Marta Souza', tipo_relacao: 'mae', validacao: 'aprovada' }
+
+  function responder(p: object, aprovados: object[]) {
+    get.mockImplementation((_rota: string, opcoes: { params: { query: { validacao: string } } }) =>
+      Promise.resolve({ data: { data: opcoes.params.query.validacao === 'aprovada' ? aprovados : [p] } }),
+    )
+    patch.mockResolvedValue({ data: { id: 'p1', validacao: 'aprovada' } })
+  }
+
+  const aprovados = () => get.mock.calls.filter(([, o]) => o?.params?.query?.validacao === 'aprovada')
+
+  async function aprovar() {
+    const user = userEvent.setup()
+    render(<Vinculos escopos={[coordenadora]} usuarioId="u-coord" />)
+    await user.click(await screen.findByRole('button', { name: 'Aprovar' }))
+    return user
+  }
+
+  it('F8 abre o dialogo e envia o vinculo escolhido', async () => {
+    responder(pedido('responsavel'), [semConta])
+    const user = await aprovar()
+
+    expect(await screen.findByRole('dialog')).toHaveTextContent('A escolha não pode ser desfeita.')
+    expect(aprovados()[0][1].params.query.participante_id).toBe('c1')
+    await user.click(screen.getByRole('radio', { name: /Marta Souza/ }))
+    await user.click(screen.getByRole('button', { name: 'Confirmar aprovação' }))
+
+    await waitFor(() => expect(patch).toHaveBeenCalledOnce())
+    expect(patch.mock.calls[0][1].body).toEqual({ decisao: 'aprovar', assumir_vinculo_id: 'v0' })
+  })
+
+  it('F9 sem vinculo sem conta aprova direto', async () => {
+    responder(pedido('responsavel'), [{ ...semConta, usuario_id: 'outro' }])
+    await aprovar()
+
+    await waitFor(() => expect(patch).toHaveBeenCalledOnce())
+    expect(patch.mock.calls[0][1].body).toEqual({ decisao: 'aprovar' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('F10 erro do PATCH aparece no dialogo, que continua aberto', async () => {
+    responder(pedido('responsavel'), [semConta])
+    patch.mockResolvedValue({ error: { status: 422, detail: 'O vínculo escolhido não é um vínculo sem conta vigente desta criança.' } })
+    const user = await aprovar()
+
+    await screen.findByRole('dialog')
+    await user.click(screen.getByRole('radio', { name: /Marta Souza/ }))
+    await user.click(screen.getByRole('button', { name: 'Confirmar aprovação' }))
+
+    const dialogo = screen.getByRole('dialog')
+    await waitFor(() => expect(dialogo).toHaveTextContent('O vínculo escolhido não é um vínculo sem conta vigente desta criança.'))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('F13 pedido registrado pela coordenacao aprova direto', async () => {
+    responder(pedido('coordenadora'), [semConta])
+    await aprovar()
+
+    await waitFor(() => expect(patch).toHaveBeenCalledOnce())
+    expect(aprovados()).toHaveLength(0)
+    expect(patch.mock.calls[0][1].body).toEqual({ decisao: 'aprovar' })
+  })
+})

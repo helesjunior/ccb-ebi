@@ -76,7 +76,7 @@ const PARTICIPANTES = [
   'auxiliar',
   'ministerio_local',
 ]
-const CADASTRO = ['super_admin', 'adm_igreja', 'coordenadora', 'coordenadora_chefe', 'auxiliar', 'responsavel']
+const CADASTRO = ['super_admin', 'adm_igreja', 'coordenadora', 'coordenadora_chefe', 'auxiliar']
 const SESSOES = [
   'super_admin',
   'adm_regional',
