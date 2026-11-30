@@ -767,7 +767,7 @@ export interface paths {
         };
         /**
          * EBIs que o usuário pode operar
-         * @description Vínculos vigentes do usuário em escopos do tipo `ebi`, para o seletor de EBI da área de sessões (RF-06).
+         * @description Vínculos vigentes do usuário em escopos do tipo `ebi`, para o seletor de EBI da área de sessões (RF-06). No contexto de responsável, devolve todas as EBIs ativas (seletor do cadastro da criança).
          */
         get: {
             parameters: {
@@ -4598,6 +4598,7 @@ export interface paths {
                     };
                 };
                 401: components["responses"]["Problem"];
+                /** @description Sem permissão. Também quando o contexto é de responsável: o cadastro assistido é feito pela coordenação. */
                 403: components["responses"]["Problem"];
                 422: components["responses"]["Problem"];
             };
@@ -4840,7 +4841,97 @@ export interface paths {
             };
         };
         put?: never;
-        post?: never;
+        /**
+         * Cadastrar a criança e abrir o pedido de vínculo (RF-02, RF-03)
+         * @description Só no contexto de responsável (403 antes da validação). Conta no mesmo limite de 10 por hora por conta de `POST /me/guardian-requests`. O 429 vem no formato padrão do Laravel (`message`), não problem+json, com `Retry-After`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Contexto de atuação no formato `papel=<codigo>;escopo=<tipo>:<id>` (RN-11). Obrigatório quando o usuário acumula vínculos; o servidor revalida contra os vínculos vigentes (nunca é aceito sem revalidação). */
+                    "X-Acting-Scope"?: components["parameters"]["XActingScope"];
+                    "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CadastroDependenteInput"];
+                };
+            };
+            responses: {
+                /** @description Criança cadastrada e pedido de vínculo pendente */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CadastroDependente"];
+                    };
+                };
+                401: components["responses"]["Problem"];
+                403: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+                429: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/guardian-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pedir vínculo por matrícula e data de nascimento (RF-03)
+         * @description Só no contexto de responsável (403 antes da validação). A resposta é idêntica com ou sem correspondência (matrícula e data de nascimento de criança ativa), para não revelar se a criança existe. Matrícula com formato ou dígito inválido dá 422 `matricula_invalida`; pedido aberto ou vínculo aprovado da mesma conta para a mesma criança dá 409 `pedido_em_aberto` ou `vinculo_ja_aprovado`. Limites: 10 por hora por conta, compartilhado com `POST /me/participants`, e 5 por hora por matrícula, de quaisquer contas. O 429 vem no formato padrão do Laravel (`message`), não problem+json, com `Retry-After`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Contexto de atuação no formato `papel=<codigo>;escopo=<tipo>:<id>` (RN-11). Obrigatório quando o usuário acumula vínculos; o servidor revalida contra os vínculos vigentes (nunca é aceito sem revalidação). */
+                    "X-Acting-Scope"?: components["parameters"]["XActingScope"];
+                    "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PedidoVinculoMatriculaInput"];
+                };
+            };
+            responses: {
+                /** @description Resposta idêntica com ou sem correspondência */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            status?: "enviado";
+                        };
+                    };
+                };
+                401: components["responses"]["Problem"];
+                403: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+                429: components["responses"]["Problem"];
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -4902,11 +4993,12 @@ export interface paths {
         };
         /**
          * Listar pedidos de vínculo (RF-03)
-         * @description Lista vínculos visíveis ao ator: os do seu território, para quem tem `vinculo.gerenciar`, e os que ele mesmo abriu, por propriedade. Exige a finalidade declarada, registrada na auditoria.
+         * @description Lista vínculos visíveis ao ator: os do seu território, para quem tem `vinculo.gerenciar`, e os que ele mesmo abriu, por propriedade. Exige a finalidade declarada, registrada na auditoria. Para criança sem igreja de referência, o território é o dos EBIs onde ela tem presença válida.
          */
         get: {
             parameters: {
                 query: {
+                    participante_id?: string;
                     validacao?: "pendente" | "aprovada" | "aguardando_documento" | "recusada" | "todos";
                     /** @description Finalidade declarada da leitura identificável (matriz `*` da leitura), registrada na auditoria. Não reusa a finalidade do termo de consentimento. */
                     finalidade: components["parameters"]["FinalidadeLeitura"];
@@ -4959,7 +5051,7 @@ export interface paths {
         head?: never;
         /**
          * Decidir pedido de vínculo (RF-03)
-         * @description A coordenadora aprova, recusa, pede documento, revoga ou contesta um vínculo. Exige `vinculo.gerenciar` sobre o território do participante; fora dele responde 404 (ser responsável pela criança não basta). Dentro do território autorizado, o autor do pedido não pode decidir o próprio vínculo: nesse caso responde 403 `acesso_negado`, e a decisão deve ficar com outro operador do mesmo território. O gate territorial precede a recusa de autoria: o autor fora do território recebe 404, como qualquer outro.
+         * @description A coordenadora aprova, recusa, pede documento, revoga ou contesta um vínculo. Exige `vinculo.gerenciar` sobre o território do participante; fora dele responde 404 (ser responsável pela criança não basta). Dentro do território autorizado, o autor do pedido não pode decidir o próprio vínculo: nesse caso responde 403 `acesso_negado`, e a decisão deve ficar com outro operador do mesmo território. O gate territorial precede a recusa de autoria: o autor fora do território recebe 404, como qualquer outro. Para criança sem igreja de referência, o território é o dos EBIs onde ela tem presença válida. `assumir_vinculo_id` (só com `aprovar`) encerra o vínculo sem conta escolhido; se ele não for um vínculo sem conta vigente da mesma criança, ou o pedido não tiver sido feito no contexto de responsável, responde 422 `vinculo_assumido_invalido`.
          */
         patch: {
             parameters: {
@@ -5719,6 +5811,7 @@ export interface components {
             inicio?: string | null;
             /** Format: date */
             fim?: string | null;
+            solicitado_como?: string | null;
         };
         VinculoResponsavelInput: {
             nome: string;
@@ -5729,6 +5822,33 @@ export interface components {
             /** @enum {string} */
             decisao: "aprovar" | "recusar" | "pedir_documento" | "revogar" | "contestar";
             motivo?: string | null;
+            assumir_vinculo_id?: string | null;
+        };
+        PedidoVinculoMatriculaInput: {
+            /**
+             * @description Normalizada no servidor (maiúsculas, sem espaço nem hífen); formato e dígito verificador conferidos no servidor (422 matricula_invalida).
+             * @example 7K2M9QXAT
+             */
+            matricula: string;
+            /** Format: date */
+            data_nascimento: string;
+            responsavel_nome: string;
+            tipo_relacao: string;
+            responsavel_telefone?: string | null;
+        };
+        CadastroDependenteInput: {
+            nome: string;
+            nome_social?: string | null;
+            /** Format: date */
+            data_nascimento: string;
+            ebi_id: string;
+            responsavel_nome: string;
+            tipo_relacao: string;
+            responsavel_telefone?: string | null;
+        };
+        CadastroDependente: {
+            participante?: components["schemas"]["Participante"];
+            vinculo?: components["schemas"]["ResponsavelParticipante"];
         };
         ExcecaoEtaria: {
             id?: string;
