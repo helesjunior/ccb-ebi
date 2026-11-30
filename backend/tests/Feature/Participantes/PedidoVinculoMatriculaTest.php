@@ -4,7 +4,6 @@ use App\Domain\Auditoria\Models\EventoAuditoria;
 use App\Domain\Identidade\Models\Papel;
 use App\Domain\Identidade\Models\VinculoAcesso;
 use App\Domain\Organizacao\Models\Ebi;
-use App\Domain\Participantes\Models\Participante;
 use App\Domain\Participantes\Models\ResponsavelParticipante;
 use App\Domain\Participantes\Services\GeradorMatricula;
 
