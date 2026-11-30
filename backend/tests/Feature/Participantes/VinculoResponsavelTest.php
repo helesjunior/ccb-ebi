@@ -70,7 +70,7 @@ it('revoga encerrando o vinculo mas preservando o log', function () {
     ]);
 
     $this->patchJson("/api/v1/guardian-requests/{$vinculo->id}", [
-        'decisao' => 'revogar', 'motivo' => 'Pedido do responsÃ¡vel',
+        'decisao' => 'revogar', 'motivo' => 'Pedido do responsÃƒÂ¡vel',
     ], $this->authCoord)->assertOk();
 
     expect($vinculo->fresh()->fim)->not->toBeNull();
@@ -219,4 +219,39 @@ it('vinculo sem dono continua aprovavel por operador do territorio', function ()
 
     $this->patchJson("/api/v1/guardian-requests/{$vinculo->id}", ['decisao' => 'aprovar'], $this->authCoord)
         ->assertOk()->assertJsonPath('validacao', 'aprovada');
+});
+
+it('B10a: responsavel nao repete pedido em aberto pela rota antiga, mas repete depois de recusado', function () {
+    $participante = participanteNaIgreja($this->igreja);
+    $pedir = function () use ($participante) {
+        app('auth')->forgetGuards();
+
+        return $this->postJson("/api/v1/participants/{$participante->id}/guardians", [
+            'nome' => 'Maria Souza', 'tipo_relacao' => 'mae',
+        ], $this->authResp);
+    };
+
+    $primeiro = $pedir()->assertCreated()->assertJsonPath('solicitado_como', 'responsavel')->json('id');
+    $pedir()->assertStatus(409)->assertJsonPath('code', 'pedido_em_aberto');
+
+    app('auth')->forgetGuards();
+    $this->patchJson("/api/v1/guardian-requests/{$primeiro}", ['decisao' => 'recusar'], $this->authCoord)->assertOk();
+
+    $pedir()->assertCreated();
+    expect(ResponsavelParticipante::query()->where('participante_id', $participante->id)->count())->toBe(2);
+});
+
+it('B10b: coordenadora registra mae e pai da mesma crianca', function () {
+    $participante = participanteNaIgreja($this->igreja);
+
+    foreach (['Mae', 'Pai'] as $nome) {
+        $this->postJson("/api/v1/participants/{$participante->id}/guardians", [
+            'nome' => $nome, 'tipo_relacao' => strtolower($nome),
+        ], $this->authCoord)->assertCreated();
+    }
+
+    $vinculos = ResponsavelParticipante::query()->where('participante_id', $participante->id)->get();
+    expect($vinculos)->toHaveCount(2)
+        ->and($vinculos->pluck('validacao')->unique()->all())->toBe(['pendente'])
+        ->and($vinculos->pluck('solicitado_como')->unique()->all())->toBe(['coordenadora']);
 });

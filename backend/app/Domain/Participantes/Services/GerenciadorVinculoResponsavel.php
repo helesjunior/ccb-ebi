@@ -22,14 +22,30 @@ class GerenciadorVinculoResponsavel implements GerirVinculoResponsavel
 {
     public function __construct(private readonly RegistrarEvento $auditoria) {}
 
-    public function solicitar(string $usuarioId, string $participanteId, array $dados, ?string $escopo = null): ResponsavelParticipante
+    public function solicitar(string $usuarioId, string $participanteId, array $dados, ?string $escopo = null, ?string $papelSolicitante = null): ResponsavelParticipante
     {
-        if (! Participante::query()->whereKey($participanteId)->exists()) {
-            throw new ProblemException('not_found', 'Recurso não encontrado', 404, 'Participante não encontrado.');
-        }
+        return DB::transaction(function () use ($usuarioId, $participanteId, $dados, $escopo, $papelSolicitante): ResponsavelParticipante {
+            if (! Participante::query()->whereKey($participanteId)->exists()) {
+                throw new ProblemException('not_found', 'Recurso não encontrado', 404, 'Participante não encontrado.');
+            }
 
-        return DB::transaction(function () use ($usuarioId, $participanteId, $dados, $escopo): ResponsavelParticipante {
+            // So o responsavel tem a regra: a coordenadora registra mae e pai da
+            // mesma crianca com a propria conta. Sem trava (corrida aceita, R1).
+            if ($papelSolicitante === 'responsavel') {
+                $aberto = ResponsavelParticipante::query()
+                    ->where('usuario_id', $usuarioId)->where('participante_id', $participanteId)->whereNull('fim')
+                    ->whereIn('validacao', [ResponsavelParticipante::VALIDACAO_PENDENTE, ResponsavelParticipante::VALIDACAO_AGUARDANDO_DOCUMENTO, ResponsavelParticipante::VALIDACAO_APROVADA])
+                    ->value('validacao');
+                if ($aberto === ResponsavelParticipante::VALIDACAO_APROVADA) {
+                    throw new ProblemException('vinculo_ja_aprovado', 'Conflito', 409, 'Você já tem vínculo aprovado com esta criança.');
+                }
+                if ($aberto !== null) {
+                    throw new ProblemException('pedido_em_aberto', 'Conflito', 409, 'Você já tem um pedido em aberto para esta criança.');
+                }
+            }
+
             $vinculo = ResponsavelParticipante::create([
+                'solicitado_como' => $papelSolicitante,
                 'usuario_id' => $usuarioId,
                 'nome' => (string) $dados['nome'],
                 'telefone' => $dados['telefone'] ?? null,

@@ -55,6 +55,7 @@ class GuardianController
             $participantId,
             $request->validated(),
             $this->escopos->daIgreja($participante->igreja_referencia_id),
+            $this->contexto($request)?->papelCodigo,
         );
 
         return (new ResponsavelParticipanteResource($vinculo))->response()->setStatusCode(201);

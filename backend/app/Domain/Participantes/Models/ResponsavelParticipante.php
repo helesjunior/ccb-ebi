@@ -39,6 +39,7 @@ class ResponsavelParticipante extends Model
         'conferido_por',
         'inicio',
         'fim',
+        'solicitado_como',
     ];
 
     protected $casts = [

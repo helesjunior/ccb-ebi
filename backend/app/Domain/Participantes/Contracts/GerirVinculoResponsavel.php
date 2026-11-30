@@ -16,9 +16,13 @@ use App\Domain\Participantes\Models\ResponsavelParticipante;
 interface GerirVinculoResponsavel
 {
     /**
+     * Com `$papelSolicitante = responsavel`, recusa (409) um segundo pedido da
+     * mesma conta para a mesma criança enquanto o anterior estiver em aberto ou
+     * aprovado.
+     *
      * @param  array<string, mixed>  $dados  nome, tipo_relacao, telefone?
      */
-    public function solicitar(string $usuarioId, string $participanteId, array $dados, ?string $escopo = null): ResponsavelParticipante;
+    public function solicitar(string $usuarioId, string $participanteId, array $dados, ?string $escopo = null, ?string $papelSolicitante = null): ResponsavelParticipante;
 
     /**
      * O autor do pedido não pode decidir o próprio vínculo, em nenhuma decisão
