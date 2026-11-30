@@ -209,3 +209,32 @@ it('B32: o pedido pendente nao abre GET /participants/{id}', function () {
     $this->getJson("/api/v1/participants/{$this->crianca->id}?finalidade=atendimento", pedidoAuth($this->responsavel))
         ->assertForbidden();
 });
+
+function novaContaResponsavel()
+{
+    return criarUsuarioComPapel('responsavel', 'central', 'c1');
+}
+
+it('B29: a 6a tentativa na mesma matricula e 429 qualquer que seja a conta', function () {
+    for ($i = 0; $i < 5; $i++) {
+        pedirVinculo(['data_nascimento' => '2015-01-0'.($i + 1)], novaContaResponsavel())->assertStatus(202);
+    }
+
+    pedirVinculo([], novaContaResponsavel())->assertStatus(429);
+    expect(vinculosDaCrianca())->toBe(0);
+
+    pedirVinculo(['matricula' => app(GeradorMatricula::class)->gerar()], novaContaResponsavel())->assertStatus(202);
+});
+
+it('B30: a chave usa a matricula normalizada e array nao entra no limite', function () {
+    $m = $this->crianca->matricula;
+    $grafias = [$m, strtolower($m), substr($m, 0, 4).'-'.substr($m, 4), substr($m, 0, 4).' '.substr($m, 4), strtolower(substr($m, 0, 3).'-'.substr($m, 3))];
+    foreach ($grafias as $g) {
+        pedirVinculo(['matricula' => $g, 'data_nascimento' => '2015-01-01'], novaContaResponsavel())->assertStatus(202);
+    }
+    pedirVinculo([], novaContaResponsavel())->assertStatus(429);
+
+    for ($i = 0; $i < 6; $i++) {
+        pedirVinculo(['matricula' => ['x']], novaContaResponsavel())->assertStatus(422)->assertJsonPath('code', 'validation_failed');
+    }
+});
