@@ -6,6 +6,7 @@ import { api } from '../api/client'
 import { lerErro } from '../api/erro'
 import { EstadoTabela } from '../components/EstadoTabela'
 import { Obrigatorio } from '../components/Obrigatorio'
+import { PedirVinculo } from '../components/PedirVinculo'
 import { Sugestoes } from '../components/Sugestoes'
 import { formatarData, rotuloStatus, SUGESTOES_RELACAO } from '@/lib/formatos'
 import { cabecalhos, type ContextoAtuacao } from '../api/sessao'
@@ -93,8 +94,8 @@ const PAPEIS_GESTAO_VINCULO = [
 
 /**
  * A busca por nome exige `participante.ler`. O `responsavel` **não** tem esse
- * escopo: a busca daria 403, então a aba Solicitar não aparece para ele — o
- * caminho dele é o cadastro assistido, feito pela coordenação.
+ * escopo: a busca daria 403, então a aba Solicitar não aparece para ele — ele
+ * pede na aba Pedir vínculo, pela matrícula ou cadastrando a criança.
  */
 function podeBuscarParticipante(escopos: ContextoAtuacao[]): boolean {
   return escopos.some((e) => PAPEIS_CADASTRO.includes(e.papel ?? ''))
@@ -157,6 +158,7 @@ export function Vinculos({
   const [ocupado, setOcupado] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const gerencia = podeDecidirVinculo(escopos)
+  const escopoResponsavel = escopos.find((e) => e.papel === 'responsavel')
 
   const carregar = useCallback(async () => {
     setCarregando(true)
@@ -209,6 +211,7 @@ export function Vinculos({
           {podeBuscarParticipante(escopos) && (
             <TabsTrigger value="solicitar">Solicitar</TabsTrigger>
           )}
+          {escopoResponsavel && <TabsTrigger value="pedir">Pedir vínculo</TabsTrigger>}
         </TabsList>
 
         <TabsContent value="pedidos">
@@ -319,6 +322,12 @@ export function Vinculos({
             }}
           />
         </TabsContent>
+
+        {escopoResponsavel && (
+          <TabsContent value="pedir">
+            <PedirVinculo escopo={escopoResponsavel} onSolicitado={() => void carregar()} />
+          </TabsContent>
+        )}
       </Tabs>
     </section>
   )
