@@ -110,8 +110,14 @@ não veem o botão. A correção fica na auditoria com o motivo e o estado anter
 ## Vínculo com o responsável
 
 O responsável não vê uma criança só por saber o nome dela: precisa de **vínculo** aprovado. O
-fluxo é: o responsável pede à coordenação do EBI → a coordenação registra e decide (aprova, pede
+responsável pede pela tela (**Vínculos → Pedir vínculo**) e a coordenação decide (aprova, pede
 documento ou recusa, e depois pode revogar).
+
+Para criança sem igreja de referência, decide a coordenação do EBI onde a criança tem presença.
+
+Quando a criança tem responsável cadastrado sem conta, a aprovação pergunta qual deles o
+responsável assume. **A escolha não pode ser desfeita no sistema. Confira o nome e a relação antes
+de confirmar.**
 
 ![Vínculos](images/23-vinculos.png)
 
@@ -123,7 +129,7 @@ Veja também [Fluxo do responsável](Fluxo-do-responsavel).
 |---|---|
 | Buscar participante | Administradores, coordenação, auxiliar, ministério local |
 | Cadastrar | Administradores, coordenação, auxiliar |
-| Cadastro assistido | Coordenação, auxiliar, Admin da igreja, responsável |
+| Cadastro assistido | Coordenação, auxiliar, Admin da igreja |
 | Corrigir cadastro | Coordenação, Super Admin |
 | Mesclar / desfazer mesclagem | Coordenação, Super Admin |
 | Pedir exceção inclusiva | Coordenação (o responsável pede à coordenação) |
