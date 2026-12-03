@@ -35,4 +35,11 @@ describe('navegacao', () => {
     // O auxiliar se oferece as vagas, mas nao gerencia equipes.
     expect(ids(['auxiliar'])).not.toContain('equipes-escala')
   })
+
+  it('Cadastro assistido nao aparece para o responsavel', () => {
+    expect(ids(['responsavel'])).not.toContain('cadastro-assistido')
+    for (const papel of ['super_admin', 'adm_igreja', 'coordenadora', 'coordenadora_chefe', 'auxiliar']) {
+      expect(ids([papel])).toContain('cadastro-assistido')
+    }
+  })
 })

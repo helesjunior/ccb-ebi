@@ -338,7 +338,8 @@ paths:
       summary: EBIs que o usuário pode operar
       description: >-
         Vínculos vigentes do usuário em escopos do tipo `ebi`, para o seletor de
-        EBI da área de sessões (RF-06).
+        EBI da área de sessões (RF-06). No contexto de responsável, devolve todas
+        as EBIs ativas (seletor do cadastro da criança).
       security:
         - bearerAuth: []
       parameters:
@@ -2548,7 +2549,11 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Participante' }
         '401': { $ref: '#/components/responses/Problem' }
-        '403': { $ref: '#/components/responses/Problem' }
+        '403':
+          $ref: '#/components/responses/Problem'
+          description: >-
+            Sem permissão. Também quando o contexto é de responsável: o cadastro
+            assistido é feito pela coordenação.
         '422': { $ref: '#/components/responses/Problem' }
   /participants/{id}:
     get:
@@ -2685,6 +2690,72 @@ paths:
                     type: array
                     items: { $ref: '#/components/schemas/Dependente' }
         '401': { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [participants]
+      summary: Cadastrar a criança e abrir o pedido de vínculo (RF-02, RF-03)
+      description: >-
+        Só no contexto de responsável (403 antes da validação). Conta no mesmo
+        limite de 10 por hora por conta de `POST /me/guardian-requests`. O 429
+        vem no formato padrão do Laravel (`message`), não problem+json, com
+        `Retry-After`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/XActingScope'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CadastroDependenteInput' }
+      responses:
+        '201':
+          description: Criança cadastrada e pedido de vínculo pendente
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CadastroDependente' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+  /me/guardian-requests:
+    post:
+      tags: [participants]
+      summary: Pedir vínculo por matrícula e data de nascimento (RF-03)
+      description: >-
+        Só no contexto de responsável (403 antes da validação). A resposta é
+        idêntica com ou sem correspondência (matrícula e data de nascimento de
+        criança ativa), para não revelar se a criança existe. Matrícula com
+        formato ou dígito inválido dá 422 `matricula_invalida`; pedido aberto ou
+        vínculo aprovado da mesma conta para a mesma criança dá 409
+        `pedido_em_aberto` ou `vinculo_ja_aprovado`. Limites: 10 por hora por
+        conta, compartilhado com `POST /me/participants`, e 5 por hora por
+        matrícula, de quaisquer contas. O 429 vem no formato padrão do Laravel
+        (`message`), não problem+json, com `Retry-After`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/XActingScope'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PedidoVinculoMatriculaInput' }
+      responses:
+        '202':
+          description: Resposta idêntica com ou sem correspondência
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [enviado] }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
   /me/participants/{id}/attendance:
     get:
       tags: [participants]
@@ -2717,11 +2788,16 @@ paths:
       description: >-
         Lista vínculos visíveis ao ator: os do seu território, para quem tem
         `vinculo.gerenciar`, e os que ele mesmo abriu, por propriedade. Exige a
-        finalidade declarada, registrada na auditoria.
+        finalidade declarada, registrada na auditoria. Para criança sem igreja de
+        referência, o território é o dos EBIs onde ela tem presença válida.
       security:
         - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/XActingScope'
+        - name: participante_id
+          in: query
+          required: false
+          schema: { type: string }
         - name: validacao
           in: query
           required: false
@@ -2756,7 +2832,12 @@ paths:
         autor do pedido não pode decidir o próprio vínculo: nesse caso responde
         403 `acesso_negado`, e a decisão deve ficar com outro operador do mesmo
         território. O gate territorial precede a recusa de autoria: o autor fora
-        do território recebe 404, como qualquer outro.
+        do território recebe 404, como qualquer outro. Para criança sem igreja de
+        referência, o território é o dos EBIs onde ela tem presença válida.
+        `assumir_vinculo_id` (só com `aprovar`) encerra o vínculo sem conta
+        escolhido; se ele não for um vínculo sem conta vigente da mesma criança,
+        ou o pedido não tiver sido feito no contexto de responsável, responde 422
+        `vinculo_assumido_invalido`.
       security:
         - bearerAuth: []
       parameters:
@@ -3574,6 +3655,7 @@ components:
         conferido_em: { type: [string, 'null'], format: date-time }
         inicio: { type: [string, 'null'], format: date }
         fim: { type: [string, 'null'], format: date }
+        solicitado_como: { type: [string, 'null'] }
     VinculoResponsavelInput:
       type: object
       required: [nome, tipo_relacao]
@@ -3589,6 +3671,36 @@ components:
           type: string
           enum: [aprovar, recusar, pedir_documento, revogar, contestar]
         motivo: { type: [string, 'null'], maxLength: 500 }
+        assumir_vinculo_id: { type: [string, 'null'], maxLength: 26 }
+    PedidoVinculoMatriculaInput:
+      type: object
+      required: [matricula, data_nascimento, responsavel_nome, tipo_relacao]
+      properties:
+        matricula:
+          type: string
+          maxLength: 32
+          description: 'Normalizada no servidor (maiúsculas, sem espaço nem hífen); formato e dígito verificador conferidos no servidor (422 matricula_invalida).'
+          example: 7K2M9QXAT
+        data_nascimento: { type: string, format: date }
+        responsavel_nome: { type: string, maxLength: 255 }
+        tipo_relacao: { type: string, maxLength: 50 }
+        responsavel_telefone: { type: [string, 'null'], maxLength: 30 }
+    CadastroDependenteInput:
+      type: object
+      required: [nome, data_nascimento, ebi_id, responsavel_nome, tipo_relacao]
+      properties:
+        nome: { type: string, maxLength: 255 }
+        nome_social: { type: [string, 'null'], maxLength: 255 }
+        data_nascimento: { type: string, format: date }
+        ebi_id: { type: string }
+        responsavel_nome: { type: string, maxLength: 255 }
+        tipo_relacao: { type: string, maxLength: 50 }
+        responsavel_telefone: { type: [string, 'null'], maxLength: 30 }
+    CadastroDependente:
+      type: object
+      properties:
+        participante: { $ref: '#/components/schemas/Participante' }
+        vinculo: { $ref: '#/components/schemas/ResponsavelParticipante' }
     ExcecaoEtaria:
       type: object
       properties:

@@ -4,11 +4,14 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Domain\Auditoria\Contracts\RegistrarEvento;
 use App\Domain\Identidade\Services\ContextoAtuacao;
+use App\Domain\Organizacao\Contracts\ConsultarEbi;
 use App\Domain\Organizacao\Contracts\ConsultarOrganizacao;
 use App\Domain\Participantes\Contracts\AvaliarElegibilidade;
 use App\Domain\Participantes\Contracts\GerirParticipante;
 use App\Domain\Participantes\Contracts\GerirVinculoResponsavel;
+use App\Http\Requests\Participantes\CadastrarDependenteRequest;
 use App\Http\Requests\Participantes\ListarVinculosRequest;
+use App\Http\Requests\Participantes\PedirVinculoPorMatriculaRequest;
 use App\Http\Requests\Participantes\SolicitarVinculoRequest;
 use App\Http\Resources\ParticipanteResource;
 use App\Http\Resources\ResponsavelParticipanteResource;
@@ -18,6 +21,7 @@ use App\Support\Participantes\VisibilidadeVinculoResponsavel;
 use App\Support\ProblemException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Vinculos do responsavel (RF-03). A criacao do vinculo parte do responsavel
@@ -34,6 +38,7 @@ class GuardianController
         private readonly RegistrarEvento $auditoria,
         private readonly AvaliarElegibilidade $elegibilidade,
         private readonly ConsultarOrganizacao $organizacao,
+        private readonly ConsultarEbi $ebis,
     ) {}
 
     public function store(SolicitarVinculoRequest $request, string $participantId): JsonResponse
@@ -55,9 +60,85 @@ class GuardianController
             $participantId,
             $request->validated(),
             $this->escopos->daIgreja($participante->igreja_referencia_id),
+            $this->contexto($request)?->papelCodigo,
         );
 
         return (new ResponsavelParticipanteResource($vinculo))->response()->setStatusCode(201);
+    }
+
+    /**
+     * Pedido pela matricula e data de nascimento (RF-03). A resposta e a mesma
+     * com ou sem correspondencia, para nao revelar se a crianca existe.
+     */
+    public function pedirPorMatricula(PedirVinculoPorMatriculaRequest $request): JsonResponse
+    {
+        $usuarioId = (string) $request->user()?->getAuthIdentifier();
+        $p = $this->participantes->porMatriculaEData(
+            (string) $request->validated('matricula'),
+            (string) $request->validated('data_nascimento'),
+        );
+
+        if ($p === null) {
+            // Sem matricula nem data: a trilha nao guarda o alvo (LGPD).
+            $this->auditoria->registrar([
+                'acao' => 'vinculo.pedido_sem_correspondencia',
+                'recurso' => 'vinculo_responsavel',
+                'ator_id' => $usuarioId,
+                'origem' => 'api',
+                'escopo' => null,
+                'motivo' => null,
+                'metadados_minimizados' => [],
+                'ocorrido_em' => now(),
+            ]);
+        } else {
+            $this->vinculos->solicitar(
+                $usuarioId,
+                (string) $p->id,
+                [
+                    'nome' => $request->validated('responsavel_nome'),
+                    'telefone' => $request->validated('responsavel_telefone'),
+                    'tipo_relacao' => $request->validated('tipo_relacao'),
+                ],
+                $this->escopos->daIgreja($p->igreja_referencia_id),
+                'responsavel',
+            );
+        }
+
+        return response()->json(['status' => 'enviado'], 202);
+    }
+
+    /**
+     * O responsavel cadastra a crianca e abre o pedido de vinculo numa so
+     * transacao. A igreja de referencia vem do EBI escolhido.
+     */
+    public function cadastrarDependente(CadastrarDependenteRequest $request): JsonResponse
+    {
+        $usuarioId = (string) $request->user()?->getAuthIdentifier();
+        $dados = $request->validated();
+        $igrejaId = $this->ebis->dados((string) $dados['ebi_id'])?->igrejaId;
+        $escopo = $this->escopos->daIgreja($igrejaId);
+
+        [$participante, $vinculo] = DB::transaction(function () use ($usuarioId, $dados, $igrejaId, $escopo): array {
+            $participante = $this->participantes->cadastrar($usuarioId, [
+                'nome' => $dados['nome'],
+                'nome_social' => $dados['nome_social'] ?? null,
+                'data_nascimento' => $dados['data_nascimento'],
+                'igreja_referencia_id' => $igrejaId,
+            ], $escopo);
+
+            $vinculo = $this->vinculos->solicitar($usuarioId, (string) $participante->id, [
+                'nome' => $dados['responsavel_nome'],
+                'telefone' => $dados['responsavel_telefone'] ?? null,
+                'tipo_relacao' => $dados['tipo_relacao'],
+            ], $escopo, 'responsavel');
+
+            return [$participante, $vinculo];
+        });
+
+        return response()->json([
+            'participante' => (new ParticipanteResource($participante))->resolve($request),
+            'vinculo' => (new ResponsavelParticipanteResource($vinculo))->resolve($request),
+        ], 201);
     }
 
     /** Dependentes do ator autenticado (autorizacao por propriedade, CA-04). */
@@ -90,6 +171,7 @@ class GuardianController
             (string) $request->user()?->getAuthIdentifier(),
             $this->contexto($request),
             (string) ($request->validated('validacao') ?? 'pendente'),
+            $request->validated('participante_id'),
         );
 
         // Leitura identificavel (nome/matricula do participante): a finalidade

@@ -86,7 +86,8 @@ export function Dependentes() {
               <UsersIcon className="size-8 text-muted-foreground opacity-60" aria-hidden="true" />
               <p className="font-medium">Nenhum dependente vinculado.</p>
               <p className="max-w-sm text-sm text-muted-foreground">
-                Quando a coordenação aprovar um pedido de vínculo, a criança aparecerá aqui.
+                Peça o vínculo em Vínculos → Pedir vínculo. Quando a coordenação aprovar, a criança
+                aparecerá aqui.
               </p>
             </div>
           ) : (

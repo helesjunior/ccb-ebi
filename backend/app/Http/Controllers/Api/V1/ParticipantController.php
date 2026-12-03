@@ -43,6 +43,11 @@ class ParticipantController
     /** Cadastro assistido (FL-01): dados + evidencia obrigatoria (arquivo). */
     public function storeAssisted(CadastrarAssistidoRequest $request): JsonResponse
     {
+        // CA11: o responsavel nao autoatesta vinculo aprovado; pede pela tela.
+        if ($this->contexto($request)?->papelCodigo === 'responsavel') {
+            throw new ProblemException('acesso_negado', 'Acesso negado', 403, 'O cadastro assistido é feito pela coordenação.');
+        }
+
         // Antes do upload: igreja fora do escopo nao deixa arquivo orfao.
         $escopo = $this->escopoDoCadastro($request);
 

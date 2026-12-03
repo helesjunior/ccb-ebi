@@ -22,6 +22,12 @@ interface GerirParticipante
     public function encontrar(string $id): ?Participante;
 
     /**
+     * Criança ativa com esta matrícula e data de nascimento, ou null. Matrícula
+     * com formato ou dígito inválido: 422 `matricula_invalida`.
+     */
+    public function porMatriculaEData(string $matricula, string $data): ?Participante;
+
+    /**
      * Cadastro assistido (FL-01, CA-16): a coordenadora cadastra um participante
      * com uma evidencia de aceite obrigatoria (arquivo, ja no pipeline). Cria o
      * participante (origem `assistido`), o responsavel sem conta, o arquivo de

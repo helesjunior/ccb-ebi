@@ -66,6 +66,18 @@ class GerenciadorParticipante implements GerirParticipante
         return Participante::query()->find($id);
     }
 
+    public function porMatriculaEData(string $matricula, string $data): ?Participante
+    {
+        if (! app(GeradorMatricula::class)->valida($matricula)) {
+            throw new ProblemException('matricula_invalida', 'Dados inválidos', 422, 'Matrícula inválida. Confira os 9 caracteres.');
+        }
+
+        $p = Participante::query()->where('matricula', $matricula)->where('status', Participante::STATUS_ATIVO)->first();
+
+        // Comparada em PHP: o cast de data no SQLite difere do PostgreSQL.
+        return $p?->data_nascimento?->toDateString() === $data ? $p : null;
+    }
+
     public function buscar(string $nome, ?string $dataNascimento = null, ?string $igrejaReferenciaId = null): array
     {
         return $this->detector->detectar([

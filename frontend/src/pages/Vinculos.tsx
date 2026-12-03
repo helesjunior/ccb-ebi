@@ -6,6 +6,7 @@ import { api } from '../api/client'
 import { lerErro } from '../api/erro'
 import { EstadoTabela } from '../components/EstadoTabela'
 import { Obrigatorio } from '../components/Obrigatorio'
+import { PedirVinculo } from '../components/PedirVinculo'
 import { Sugestoes } from '../components/Sugestoes'
 import { formatarData, rotuloStatus, SUGESTOES_RELACAO } from '@/lib/formatos'
 import { cabecalhos, type ContextoAtuacao } from '../api/sessao'
@@ -19,6 +20,14 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -93,8 +102,8 @@ const PAPEIS_GESTAO_VINCULO = [
 
 /**
  * A busca por nome exige `participante.ler`. O `responsavel` **não** tem esse
- * escopo: a busca daria 403, então a aba Solicitar não aparece para ele — o
- * caminho dele é o cadastro assistido, feito pela coordenação.
+ * escopo: a busca daria 403, então a aba Solicitar não aparece para ele — ele
+ * pede na aba Pedir vínculo, pela matrícula ou cadastrando a criança.
  */
 function podeBuscarParticipante(escopos: ContextoAtuacao[]): boolean {
   return escopos.some((e) => PAPEIS_CADASTRO.includes(e.papel ?? ''))
@@ -156,7 +165,14 @@ export function Vinculos({
   const [carregando, setCarregando] = useState(true)
   const [ocupado, setOcupado] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
+  const [aprovacao, setAprovacao] = useState<{
+    id: string
+    semConta: Vinculo[]
+    escolha: string
+    erro: string | null
+  } | null>(null)
   const gerencia = podeDecidirVinculo(escopos)
+  const escopoResponsavel = escopos.find((e) => e.papel === 'responsavel')
 
   const carregar = useCallback(async () => {
     setCarregando(true)
@@ -178,21 +194,56 @@ export function Vinculos({
     void carregar()
   }, [carregar])
 
-  async function decidir(id: string, decisao: Decisao) {
-    setErro(null)
+  async function patch(id: string, decisao: Decisao, assumir?: string) {
     setOcupado(true)
     const { data, error } = await api.PATCH('/guardian-requests/{id}', {
       params: { path: { id } },
       headers: cabecalhos(),
-      body: { decisao },
+      body: assumir ? { decisao, assumir_vinculo_id: assumir } : { decisao },
     })
     setOcupado(false)
     if (error || !data) {
-      setErro(lerErro(error, 'Não foi possível decidir o vínculo.').detail)
-      return
+      return lerErro(error, 'Não foi possível decidir o vínculo.').detail
     }
     toast.success(`Vínculo atualizado: ${rotuloStatus(data.validacao).toLowerCase()}.`)
     void carregar()
+    return null
+  }
+
+  /**
+   * Pedido feito como responsável: antes de aprovar, oferece os vínculos sem
+   * conta da criança para ele assumir. Sem nenhum, aprova direto.
+   */
+  async function decidir(pedido: Vinculo, decisao: Decisao) {
+    setErro(null)
+    const id = pedido.id ?? ''
+    if (decisao === 'aprovar' && pedido.solicitado_como === 'responsavel') {
+      setOcupado(true)
+      const { data, error } = await api.GET('/guardian-requests', {
+        params: {
+          query: { validacao: 'aprovada', participante_id: pedido.participante_id, finalidade: FINALIDADE },
+        },
+        headers: cabecalhos(),
+      })
+      setOcupado(false)
+      // Sem a lista, nao aprova: a escolha de vinculo assumido seria perdida.
+      if (error || !data) {
+        setErro(lerErro(error, 'Não foi possível decidir o vínculo.').detail)
+        return
+      }
+      const semConta = (Array.isArray(data) ? data : (data.data ?? [])).filter((v) => v.usuario_id === null)
+      if (semConta.length > 0) {
+        setAprovacao({ id, semConta, escolha: '', erro: null })
+        return
+      }
+    }
+    setErro(await patch(id, decisao))
+  }
+
+  async function confirmarAprovacao() {
+    if (!aprovacao) return
+    const falha = await patch(aprovacao.id, 'aprovar', aprovacao.escolha || undefined)
+    setAprovacao(falha ? { ...aprovacao, erro: falha } : null)
   }
 
   return (
@@ -209,6 +260,7 @@ export function Vinculos({
           {podeBuscarParticipante(escopos) && (
             <TabsTrigger value="solicitar">Solicitar</TabsTrigger>
           )}
+          {escopoResponsavel && <TabsTrigger value="pedir">Pedir vínculo</TabsTrigger>}
         </TabsList>
 
         <TabsContent value="pedidos">
@@ -294,7 +346,7 @@ export function Vinculos({
                                   size="sm"
                                   variant={d.valor === 'aprovar' ? 'default' : 'outline'}
                                   disabled={ocupado}
-                                  onClick={() => void decidir(pedido.id ?? '', d.valor)}
+                                  onClick={() => void decidir(pedido, d.valor)}
                                 >
                                   {d.rotulo}
                                 </Button>
@@ -319,7 +371,53 @@ export function Vinculos({
             }}
           />
         </TabsContent>
+
+        {escopoResponsavel && (
+          <TabsContent value="pedir">
+            <PedirVinculo escopo={escopoResponsavel} onSolicitado={() => void carregar()} />
+          </TabsContent>
+        )}
       </Tabs>
+
+      <Dialog open={aprovacao !== null} onOpenChange={(aberto) => !aberto && setAprovacao(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Aprovar vínculo</DialogTitle>
+            <DialogDescription>
+              Esta criança tem responsável cadastrado sem conta. Escolha qual ele assume, ou nenhum. A
+              escolha não pode ser desfeita.
+            </DialogDescription>
+          </DialogHeader>
+          {aprovacao?.erro && (
+            <Alert variant="destructive" role="alert">
+              <AlertDescription>{aprovacao.erro}</AlertDescription>
+            </Alert>
+          )}
+          <fieldset className="flex flex-col gap-2">
+            <legend className="sr-only">Vínculo assumido</legend>
+            {[{ id: '', rotulo: 'Nenhum' }, ...(aprovacao?.semConta ?? []).map((v) => ({
+              id: v.id ?? '',
+              rotulo: `${v.nome} · ${rotuloStatus(v.tipo_relacao)}`,
+            }))].map((o) => (
+              <label key={o.id} className="flex items-center gap-2 text-sm">
+                <input
+                  type="radio"
+                  name="assumir"
+                  value={o.id}
+                  checked={aprovacao?.escolha === o.id}
+                  onChange={() => aprovacao && setAprovacao({ ...aprovacao, escolha: o.id })}
+                />
+                {o.rotulo}
+              </label>
+            ))}
+          </fieldset>
+          <DialogFooter>
+            <Button type="button" disabled={ocupado} onClick={() => void confirmarAprovacao()}>
+              Confirmar aprovação
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </section>
   )
 }

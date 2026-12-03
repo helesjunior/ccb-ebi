@@ -39,7 +39,7 @@ class GuardianRequestController
         // do territorio o vinculo se comporta como inexistente (404), para nao
         // revelar que existe (RF-03).
         if ($vinculo === null || $participante === null
-            || ! $this->autorizacao->cobreTerritorio($this->contexto($request), $participante, Operacoes::VINCULO_GERENCIAR)) {
+            || ! $this->autorizacao->ligado($this->contexto($request), $participante, Operacoes::VINCULO_GERENCIAR)) {
             throw new ProblemException('not_found', 'Recurso não encontrado', 404, 'Vínculo não encontrado.');
         }
 
@@ -49,6 +49,7 @@ class GuardianRequestController
             (string) $request->validated('decisao'),
             $request->validated('motivo'),
             EscopoAuditoria::doContexto($this->contexto($request)),
+            $request->validated('assumir_vinculo_id'),
         );
 
         return (new ResponsavelParticipanteResource($vinculo))->response();

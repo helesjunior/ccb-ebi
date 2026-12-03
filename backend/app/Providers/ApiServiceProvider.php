@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Domain\Identidade\Support\Operacoes;
+use App\Http\Requests\Participantes\PedirVinculoPorMatriculaRequest;
 use App\Policies\AccessGrantPolicy;
 use App\Policies\AgendaPolicy;
 use App\Policies\AuditoriaPolicy;
@@ -27,6 +28,19 @@ class ApiServiceProvider extends ServiceProvider
     {
         RateLimiter::for('api', function (Request $request): Limit {
             return Limit::perMinute(60)->by($request->user()?->id ?: $request->ip());
+        });
+
+        // Pedidos de vinculo do responsavel: 10/h por conta (contador unico nas
+        // rotas /me/...) e, na rota da matricula, 5/h por matricula de quaisquer
+        // contas (P1 = A, freia a enumeracao com varias contas).
+        RateLimiter::for('pedido-vinculo', function (Request $r): array {
+            $limites = [Limit::perHour(10)->by('conta:'.$r->user()?->id)];
+            $m = $r->input('matricula');
+            if ($r->routeIs('me.guardian-requests.store') && is_string($m)) {
+                $limites[] = Limit::perHour(5)->by('matricula:'.hash('sha256', PedirVinculoPorMatriculaRequest::normalizarMatricula($m)));
+            }
+
+            return $limites;
         });
 
         // Autorizacao por operacao (CA-03): as abilities de Gate delegam a

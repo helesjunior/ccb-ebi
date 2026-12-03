@@ -28,6 +28,7 @@ class ResponsavelParticipanteResource extends JsonResource
             'conferido_em' => $this->resource->conferido_em?->toIso8601String(),
             'inicio' => $this->resource->inicio?->toDateString(),
             'fim' => $this->resource->fim?->toDateString(),
+            'solicitado_como' => $this->resource->solicitado_como,
         ];
     }
 

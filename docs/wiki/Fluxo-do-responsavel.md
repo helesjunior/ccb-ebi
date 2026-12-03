@@ -9,8 +9,21 @@ tratamento dos dados, acompanha a frequência e pede inclusão quando precisa.
 
 Ninguém vê uma criança só por saber o nome dela. O primeiro passo é o **vínculo**.
 
-Peça o vínculo à coordenação do EBI, informando a criança e a sua relação com ela. A coordenação
-registra o pedido e decide: pode aprovar, recusar ou pedir um documento que comprove a relação.
+1. Abra o menu **Administração → Vínculos** e a aba **Pedir vínculo**.
+2. Escolha **Tenho a matrícula** e informe a matrícula e a data de nascimento da criança, ou
+   **A criança ainda não tem cadastro** e informe o nome, a data de nascimento e o EBI.
+3. Preencha **Seu nome**, **Relação com a criança** e, se quiser, **Telefone**.
+4. Toque em **Enviar pedido**.
+
+![Pedir vínculo](images/29-pedir-vinculo.png)
+
+Com a matrícula preenchida corretamente, a resposta é "Pedido enviado", mesmo que a data não
+confira. Se a matrícula e a data estiverem certas, o pedido aparece na aba **Pedidos**. A tela
+avisa quando a matrícula está digitada errado, quando você já tem um pedido em aberto para a
+criança e quando há muitos pedidos em pouco tempo. Depois, **leve um documento que comprove a relação à coordenação do EBI que a
+criança frequenta**. A coordenação decide: pode aprovar, recusar ou pedir o documento.
+
+A matrícula está com a coordenação ou num documento do EBI.
 
 Se pedirem documento, leve a comprovação à coordenação. Sem vínculo aprovado, a criança **não
 aparece** em Meus dependentes.
@@ -56,6 +69,9 @@ A coordenação usa o **Cadastro assistido**, com a sua presença e o termo assi
 precisa fazer é assinar o termo em papel na hora — a coordenação fotografa e anexa o arquivo, que
 fica guardado cifrado no sistema.
 
+Se você criar a conta depois, peça o vínculo pela matrícula (veja o passo 1). Na aprovação, a
+coordenação liga a essa conta o cadastro feito com você.
+
 ## Dúvidas frequentes
 
 **"Meu filho não aparece em Meus dependentes."** O vínculo da criança com a sua conta ainda não foi aprovado. Fale com a coordenação do EBI.
@@ -66,4 +82,10 @@ pelo encarregado de dados, com o histórico que a lei exige manter.
 **"Apareceu que meu filho faz 12 anos."** Sem exceção inclusiva aprovada, a presença fica
 bloqueada a partir dessa data. Fale com a coordenação do EBI.
 
-**"Posso cadastrar meu filho sozinho?"** Não pelo portal. Peça à coordenação do EBI, que faz o cadastro com você; veja [Se você não tem conta no portal](#5-se-você-não-tem-conta-no-portal).
+**"Posso cadastrar meu filho sozinho?"** Sim, em **Vínculos → Pedir vínculo → A criança ainda não tem cadastro**.
+
+**"Enviei e não aparece em Pedidos."** Confira a matrícula e a data de nascimento e envie de
+novo. Depois de muitos envios, espere 1 hora.
+
+**"Apareceu 'já tem um pedido em aberto'."** Você já pediu o vínculo com essa criança. Aguarde a
+decisão da coordenação, que aparece em **Pedidos**.

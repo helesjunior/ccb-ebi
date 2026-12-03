@@ -12,11 +12,11 @@ vê o item — e, mesmo com o endereço da tela, o servidor recusa a ação.
 | Participantes | **Minhas escalas** | Confirmar presença, pedir ou desistir de troca, ver conflitos | Coordenação, Auxiliar |
 | Participantes | **Equipes de escala** | Montar a equipe de auxiliares de cada coordenação | Admin de igreja, Coordenação |
 | Participantes | **Participantes** | Buscar, cadastrar e corrigir participantes | Super Admin, Admin regional, Admin de setor, Admin de igreja, Coordenação, Auxiliar, Ministério local |
-| Participantes | **Cadastro assistido** | Cadastro presencial com evidência de aceite | Super Admin, Admin de igreja, Coordenação, Auxiliar, Responsável |
+| Participantes | **Cadastro assistido** | Cadastro presencial com evidência de aceite | Super Admin, Admin de igreja, Coordenação, Auxiliar |
 | Participantes | **Exceção inclusiva** | Pedir ou decidir exceção de faixa etária | Os mesmos de **Participantes** |
 | Participantes | **Mesclagem** | Juntar cadastros duplicados (reversível) | Super Admin, Coordenação |
 | Administração | **Equipe** | Usuários do escopo e convites | Super Admin, Admin regional, Admin de setor, Admin de igreja |
-| Administração | **Vínculos** | Pedidos de vínculo entre responsável e participante | Todos (o responsável vê os próprios pedidos) |
+| Administração | **Vínculos** | Pedidos de vínculo entre responsável e participante | Todos (o responsável pede na aba **Pedir vínculo** e vê os próprios pedidos) |
 | Administração | **Auditoria** | Trilha de eventos do sistema | Super Admin, Admin regional, Admin de setor |
 | Administração | **Relatórios** | Totais de presença e participantes por unidade | Administradores, Ministérios, Coordenação |
 | Minha conta | **Meu perfil** | Nome, e-mail, senha e verificação em duas etapas | Todos |
@@ -126,6 +126,7 @@ Usuários com acesso no escopo e formulário de convite por e-mail.
 ### Vínculos
 
 Pedidos de vínculo entre responsável e participante, com aprovação, recusa e pedido de documento.
+O responsável pede na aba **Pedir vínculo**, pela matrícula ou cadastrando a criança.
 
 ![Vínculos](images/23-vinculos.png)
 
