@@ -70,7 +70,7 @@ it('revoga encerrando o vinculo mas preservando o log', function () {
     ]);
 
     $this->patchJson("/api/v1/guardian-requests/{$vinculo->id}", [
-        'decisao' => 'revogar', 'motivo' => 'Pedido do responsÃƒÂ¡vel',
+        'decisao' => 'revogar', 'motivo' => 'Pedido do responsÃ¡vel',
     ], $this->authCoord)->assertOk();
 
     expect($vinculo->fresh()->fim)->not->toBeNull();

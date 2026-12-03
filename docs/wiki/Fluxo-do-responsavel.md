@@ -17,8 +17,10 @@ Ninguém vê uma criança só por saber o nome dela. O primeiro passo é o **ví
 
 ![Pedir vínculo](images/29-pedir-vinculo.png)
 
-A resposta é sempre "Pedido enviado". Se a matrícula e a data estiverem certas, o pedido aparece
-na aba **Pedidos**. Depois, **leve um documento que comprove a relação à coordenação do EBI que a
+Com a matrícula preenchida corretamente, a resposta é "Pedido enviado", mesmo que a data não
+confira. Se a matrícula e a data estiverem certas, o pedido aparece na aba **Pedidos**. A tela
+avisa quando a matrícula está digitada errado, quando você já tem um pedido em aberto para a
+criança e quando há muitos pedidos em pouco tempo. Depois, **leve um documento que comprove a relação à coordenação do EBI que a
 criança frequenta**. A coordenação decide: pode aprovar, recusar ou pedir o documento.
 
 A matrícula está com a coordenação ou num documento do EBI.
