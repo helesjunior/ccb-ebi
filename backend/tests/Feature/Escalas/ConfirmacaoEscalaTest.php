@@ -110,7 +110,7 @@ it('ninguem confirma a vaga de outra pessoa', function () {
 it('membro com vinculo revogado nao confirma', function () {
     $c = cenarioConfirmacao();
     $membro = vinculoDaAuxiliar($c);
-    VinculoAcesso::query()->where('usuario_id', $c['auxi']->id)->update(['fim' => now()->subDay()->toDateString()]);
+    VinculoAcesso::query()->where('usuario_id', $c['auxi']->id)->update(['fim' => '2026-12-04']);
 
     $this->postJson("/api/v1/schedule-members/{$membro->id}/confirm", [], authEscala($c['auxi']))
         ->assertStatus(422)

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const get = vi.fn()
 const post = vi.fn()
@@ -39,6 +39,13 @@ function responder(lista: unknown[]) {
 }
 
 describe('minhas escalas', () => {
+  // As sessoes do cenario sao de 05/12/2026: o relogio fica antes delas para nao virarem "passadas".
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-01T12:00:00Z'))
+  })
+  afterEach(() => { vi.useRealTimers() })
+
   it('escala prevista nao mostra Confirmar', async () => {
     responder([minha()])
     render(<MinhasEscalas />)
