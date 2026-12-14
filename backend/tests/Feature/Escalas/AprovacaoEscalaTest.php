@@ -164,7 +164,7 @@ it('abaixo do minimo responde 422 equipe_minima_nao_atingida', function () {
 });
 it('membro com vinculo revogado responde 422 membro_sem_vinculo', function () {
     $c = cenarioAprovacao();
-    VinculoAcesso::query()->where('usuario_id', $c['auxi']->id)->update(['fim' => now()->subDay()->toDateString()]);
+    VinculoAcesso::query()->where('usuario_id', $c['auxi']->id)->update(['fim' => '2026-12-04']);
 
     $this->postJson("/api/v1/schedules/{$c['escala']->id}/approve", [], authEscala($c['chefe']))
         ->assertStatus(422)

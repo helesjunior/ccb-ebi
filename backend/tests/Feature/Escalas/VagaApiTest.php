@@ -339,10 +339,11 @@ it('pessoa revogada hoje nao oferece nem e escolhida', function () {
     $this->postJson("/api/v1/schedule-vacancies/{$id}/offers", [], authEscala($quem))->assertStatus(201);
     $oferta = OfertaVagaEscala::query()->where('vaga_id', $id)->firstOrFail();
 
-    // `fim = hoje` e como o revogar grava: ja nao e vinculo de equipe vigente.
+    // O `fim` e comparado com a data da sessao (05/12, fixa no cenario), nao com
+    // o relogio: revogado antes dela, ja nao e vinculo de equipe vigente.
     VinculoAcesso::query()
         ->where('usuario_id', $quem->id)
-        ->update(['fim' => now()->toDateString()]);
+        ->update(['fim' => '2026-12-04']);
 
     $this->app['auth']->forgetGuards();
     $this->postJson("/api/v1/schedule-vacancies/{$id}/offers", [], authEscala($quem))
