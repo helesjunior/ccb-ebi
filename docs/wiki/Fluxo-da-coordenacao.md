@@ -4,8 +4,12 @@ Este é o caminho completo de quem toca o EBI no dia a dia: **Coordenadora EBI**
 chefe**. As duas fazem quase tudo igual; a chefe tem mais duas chaves — **aprovar a escala** e
 **decidir as trocas**.
 
-No **Início**, o bloco **Fazem 12 anos nos próximos 30 dias** mostra quem vai precisar de exceção
-para continuar; veja [Exceção inclusiva](Excecao-inclusiva).
+No **Início**, o cartão **Pendências de escalas** mostra o que espera por você nos próximos 30 dias:
+escalas a aprovar, trocas a decidir, ofertas de vaga para escolher e sessões sem escala. Cada
+linha leva direto à tela; veja [Escalas](Escalas).
+
+Ao lado, o bloco **Fazem 12 anos nos próximos 30 dias** mostra quem vai precisar de exceção para
+continuar; veja [Exceção inclusiva](Excecao-inclusiva).
 
 ![Início da coordenação chefe](images/02-inicio-chefe.png)
 
@@ -45,6 +49,10 @@ retira membros. Uma auxiliar pode estar em mais de uma equipe.
 3. Escolha a **equipe** de onde vêm as pessoas.
 4. Confirme as pessoas e funções.
 
+Se a sessão anterior já tinha a escala certa, use **Copiar de outra sessão**: vêm as pessoas e as
+funções da escala anterior, e a nova nasce **prevista** para aprovação. Quem já não está elegível
+para a data fica de fora, e o aviso diz quantas pessoas. Passo a passo em [Escalas](Escalas).
+
 O sistema calcula a equipe mínima e marca **Abaixo do mínimo** enquanto faltar alguém.
 
 ## 4. Ajustar e aprovar
@@ -56,6 +64,8 @@ Abra **Detalhe** na sessão.
 - Ajuste a **estimativa**, inclua ou retire pessoas.
 - Confira os **conflitos** marcados na lista.
 - A chefe toca em **Aprovar**.
+- Montou a escala na sessão errada? **Desfazer escala** apaga a escala inteira (pessoas, trocas e
+  vagas), enquanto a sessão não aconteceu; a linha volta a **Sem escala**.
 
 Passo a passo completo em [Escalas](Escalas).
 
@@ -114,3 +124,7 @@ escalas ou peça troca.
 
 **"A escala está certa mas a presença não fecha."** Confira se a sessão foi **encerrada** e se
 alguém foi registrado em contingência.
+
+**"Montei a escala na sessão errada. E agora?"** Abra o **Detalhe** da escala e toque em
+**Desfazer escala**. A sessão volta a **Sem escala** e pode receber a escala certa. Só funciona
+enquanto a sessão está **prevista** ou **aberta**; depois de encerrada, não dá para desfazer.

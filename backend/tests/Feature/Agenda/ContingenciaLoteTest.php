@@ -96,3 +96,48 @@ it('CT-28 outro EBI e auxiliar recebem 403', function () {
 
     expect(Presenca::query()->count())->toBe(0);
 });
+
+it('guarda o motivo de 255 caracteres inteiro na auditoria do lote', function () {
+    $p = Participante::factory()->create(['data_nascimento' => '2016-01-01']);
+    $motivo = str_repeat('á', 253).'—f';
+
+    expect(mb_strlen($motivo))->toBe(255);
+
+    ($this->lote)([$p->id], $motivo)->assertOk()->assertJsonPath('resumo', ['criadas' => 1, 'ja_existiam' => 0, 'erros' => 0]);
+
+    $evento = EventoAuditoria::query()->where('acao', 'presenca.contingencia')->firstOrFail();
+    expect($evento->motivo)->toBe($motivo);
+});
+
+it('repetir o mesmo lote devolve todas as linhas como ja existentes', function () {
+    [$a, $b] = Participante::factory()->count(2)->create(['data_nascimento' => '2016-01-01'])->all();
+
+    ($this->lote)([$a->id, $b->id])->assertOk()
+        ->assertJsonPath('resumo', ['criadas' => 2, 'ja_existiam' => 0, 'erros' => 0]);
+
+    ($this->lote)([$a->id, $b->id], 'segunda conferencia')->assertOk()
+        ->assertJsonPath('resumo', ['criadas' => 0, 'ja_existiam' => 2, 'erros' => 0])
+        ->assertJsonPath('data.0.resultado', 'ja_existia')
+        ->assertJsonPath('data.1.resultado', 'ja_existia');
+
+    foreach ([$a, $b] as $participante) {
+        expect(Presenca::query()->where('sessao_id', $this->sessao->id)->where('participante_id', $participante->id)->count())->toBe(1);
+    }
+
+    expect(EventoAuditoria::query()->where('acao', 'presenca.contingencia')->count())->toBe(2);
+});
+
+it('R1 a rota individual de contingencia nao existe mais', function () {
+    $adm = criarUsuarioComPapel('adm_igreja', 'igreja', $this->igreja->id);
+    $p = Participante::factory()->create(['data_nascimento' => '2016-01-01']);
+
+    $this->postJson("/api/v1/sessions/{$this->sessao->id}/contingency-attendance", [
+        'participante_id' => $p->id,
+        'motivo' => 'lista em papel',
+    ], [
+        'Authorization' => 'Bearer '.$adm->createToken('t')->plainTextToken,
+        'X-Acting-Scope' => "papel=adm_igreja;escopo=igreja:{$this->igreja->id}",
+    ])->assertNotFound();
+
+    expect(Presenca::query()->count())->toBe(0);
+});

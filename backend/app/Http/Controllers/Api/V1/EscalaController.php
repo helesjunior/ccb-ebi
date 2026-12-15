@@ -9,6 +9,7 @@ use App\Domain\Escalas\Contracts\GerirEscala;
 use App\Domain\Identidade\Support\Operacoes;
 use App\Domain\Sessoes\Contracts\ConsultarSessao;
 use App\Http\Requests\Escalas\AlterarEscalaRequest;
+use App\Http\Requests\Escalas\CopiarEscalaRequest;
 use App\Http\Requests\Escalas\CriarEscalaRequest;
 use App\Http\Requests\Escalas\PresencaEquipeRequest;
 use App\Http\Support\AutorizacaoEscala;
@@ -82,6 +83,34 @@ class EscalaController
         $this->gerir->alterarEstimativa($id, (int) $request->validated('estimativa_participantes'), $this->autorizacao->contexto($request), $this->autorId($request));
 
         return $this->resposta($request, $referencia);
+    }
+
+    /**
+     * Copia a escala de uma sessao para outra do mesmo EBI (RF-07). A origem
+     * pode estar em sessao de qualquer status; o destino e revalidado no
+     * dominio. `ignorados` lista quem nao era elegivel na data do destino.
+     */
+    public function copy(CopiarEscalaRequest $request, string $id): JsonResponse
+    {
+        $this->autorizarGerenciar($request, $id);
+        $resultado = $this->gerir->copiar($id, (string) $request->validated('sessao_id'), $this->autorizacao->contexto($request), $this->autorId($request));
+
+        return new JsonResponse([
+            'escala' => $this->consulta->detalheDaEscala($resultado['escala'], EscalaVisao::interna($this->autorId($request))),
+            'ignorados' => $resultado['ignorados'],
+        ], 201);
+    }
+
+    /**
+     * Desfaz a escala (RF-07): so a dona, a chefe ou o `adm_igreja` do
+     * territorio, e so com a sessao prevista ou aberta. Sem corpo na resposta.
+     */
+    public function destroy(Request $request, string $id): JsonResponse
+    {
+        $this->autorizarGerenciar($request, $id);
+        $this->gerir->desfazer($id, $this->autorizacao->contexto($request), $this->autorId($request));
+
+        return new JsonResponse(null, 204);
     }
 
     /**

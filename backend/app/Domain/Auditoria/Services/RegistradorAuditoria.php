@@ -10,17 +10,16 @@ use RuntimeException;
 
 class RegistradorAuditoria implements RegistrarEvento
 {
+    /** Chave arbitraria e estavel da trava que serializa a cadeia. */
+    private const TRAVA_CADEIA = 4820371;
+
     public function registrar(array $evento): EventoAuditoria
     {
         return DB::transaction(function () use ($evento): EventoAuditoria {
-            // shortcut: lockForUpdate serializa leitores concorrentes quando já
-            // há eventos (o caso de operação). O primeiro evento concorrente ainda
-            // pode colidir em `sequencia` (unique) e falhar — o lock não trava uma
-            // tabela vazia. Sem fork silencioso da cadeia; resolver com advisory
-            // lock quando houver escrita de negócio concorrente (E02+).
+            $this->travarCadeia();
+
             $ultimo = EventoAuditoria::query()
                 ->orderByDesc('sequencia')
-                ->lockForUpdate()
                 ->first();
 
             $sequencia = ($ultimo->sequencia ?? 0) + 1;
@@ -71,6 +70,24 @@ class RegistradorAuditoria implements RegistrarEvento
 
             $anterior = $evento->hash_encadeado;
         }
+    }
+
+    /**
+     * Serializa a leitura do maior `sequencia` com a insercao do proximo evento.
+     * O `lockForUpdate` sozinho nao bastava: nao trava tabela vazia e, sob READ
+     * COMMITTED, nao obriga a releitura do maior valor depois do commit alheio,
+     * entao o primeiro par de eventos concorrentes colidia em `sequencia`
+     * (unique). O advisory lock de transacao cobre os dois casos sem abrir fork
+     * da cadeia. No SQLite (suite padrao) nao existe e as escritas ja sao
+     * serializadas pelo proprio banco.
+     */
+    private function travarCadeia(): void
+    {
+        if (DB::connection()->getDriverName() !== 'pgsql') {
+            return;
+        }
+
+        DB::statement('select pg_advisory_xact_lock('.self::TRAVA_CADEIA.')');
     }
 
     /**

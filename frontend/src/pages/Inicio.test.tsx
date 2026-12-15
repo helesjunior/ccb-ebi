@@ -14,6 +14,33 @@ import { Inicio } from './Inicio'
 
 const usuario = { id: 'u1', nome: 'Carla Souza', email: 'carla@x.com', papeis: ['coordenadora'], mfa_ativo: true }
 
+/** Contadores de pendências todos zerados; o teste sobrescreve os que importam. */
+function contadores(extras: Record<string, number> = {}) {
+  return {
+    escalas_a_aprovar: 0,
+    trocas_a_decidir: 0,
+    ofertas_a_escolher: 0,
+    sessoes_sem_escala: 0,
+    confirmacoes_pendentes: 0,
+    vagas_abertas_para_mim: 0,
+    ...extras,
+  }
+}
+
+const respostaAlertas = (lista: unknown[]) => ({ data: { data: lista } })
+const respostaPendencias = (extras: Record<string, number> = {}) => ({
+  data: { data: { inicio: '2026-12-14', fim: '2027-01-13', ...contadores(extras) } },
+})
+
+/** Cada rota responde o seu; a tela faz duas chamadas independentes. */
+function responder(rotas: { alertas?: unknown; pendencias?: unknown } = {}) {
+  getJson.mockImplementation((rota: string) => {
+    if (rota === '/ebis/{id}/age-alerts') return Promise.resolve(rotas.alertas ?? respostaAlertas([]))
+    if (rota === '/me/schedule-pendencies') return Promise.resolve(rotas.pendencias ?? respostaPendencias())
+    return Promise.resolve({ error: { status: 404 } })
+  })
+}
+
 function renderizar(papel: string, tipo_escopo: 'ebi' | 'igreja' = 'ebi', onSelecionarTela = vi.fn()) {
   render(
     <Inicio
@@ -26,13 +53,14 @@ function renderizar(papel: string, tipo_escopo: 'ebi' | 'igreja' = 'ebi', onSele
 }
 
 const chamouAlertas = () => getJson.mock.calls.some(([rota]) => rota === '/ebis/{id}/age-alerts')
+const chamadaDeAlertas = () => getJson.mock.calls.find(([rota]) => rota === '/ebis/{id}/age-alerts')
+
+beforeEach(() => getJson.mockReset())
 
 describe('bloco Fazem 12 anos no Início', () => {
-  beforeEach(() => getJson.mockReset())
-
   it.each(['coordenadora', 'coordenadora_chefe'])('CT-3 %s ve a lista e vai para a exceção', async (papel) => {
-    getJson.mockResolvedValue({
-      data: { data: [{ participante_id: 'p1', nome: 'Ana Lima', matricula: 'M-1', faz_12_em: '2026-12-10' }] },
+    responder({
+      alertas: respostaAlertas([{ participante_id: 'p1', nome: 'Ana Lima', matricula: 'M-1', faz_12_em: '2026-12-10' }]),
     })
     const usuarioEvt = userEvent.setup()
 
@@ -41,7 +69,7 @@ describe('bloco Fazem 12 anos no Início', () => {
     const card = await screen.findByTestId('aniversarios-12')
     expect(await screen.findByText('Ana Lima')).toBeInTheDocument()
     expect(card).toHaveTextContent('10/12/2026')
-    const [, opcoes] = getJson.mock.calls[0]
+    const [, opcoes] = chamadaDeAlertas()!
     expect(opcoes.params).toEqual({ path: { id: 'E1' }, query: { finalidade: 'aviso_12_anos' } })
 
     await usuarioEvt.click(screen.getByRole('button', { name: 'Exceção inclusiva' }))
@@ -49,7 +77,7 @@ describe('bloco Fazem 12 anos no Início', () => {
   })
 
   it('CT-3 lista vazia', async () => {
-    getJson.mockResolvedValue({ data: { data: [] } })
+    responder()
     renderizar('coordenadora')
     expect(await screen.findByText('Ninguém faz 12 anos nos próximos 30 dias.')).toBeInTheDocument()
   })
@@ -58,15 +86,92 @@ describe('bloco Fazem 12 anos no Início', () => {
     ['auxiliar', 'ebi'],
     ['coordenadora_chefe', 'igreja'],
   ] as const)('CT-3 %s em escopo %s não vê o bloco', (papel, tipo) => {
+    responder()
     renderizar(papel, tipo)
     expect(screen.queryByTestId('aniversarios-12')).not.toBeInTheDocument()
     expect(chamouAlertas()).toBe(false)
   })
 
   it('CT-4 erro mostra a mensagem e mantém o resto do Início', async () => {
-    getJson.mockResolvedValue({ error: { status: 403 } })
+    responder({ alertas: { error: { status: 403 } } })
     renderizar('coordenadora')
     expect(await screen.findByText('Não foi possível carregar os aniversários.')).toBeInTheDocument()
     expect(screen.getByText('Acesso rápido')).toBeInTheDocument()
+  })
+})
+
+describe('cartão de pendências de escalas no Início', () => {
+  it('F7 mostra só os itens maiores que zero, com singular e plural', async () => {
+    responder({
+      pendencias: respostaPendencias({
+        escalas_a_aprovar: 1,
+        trocas_a_decidir: 2,
+        ofertas_a_escolher: 1,
+        sessoes_sem_escala: 2,
+        confirmacoes_pendentes: 1,
+        vagas_abertas_para_mim: 2,
+      }),
+    })
+    renderizar('coordenadora')
+
+    expect(await screen.findByText('1 escala espera sua aprovação')).toBeInTheDocument()
+    expect(screen.getByText('2 pedidos de troca para decidir')).toBeInTheDocument()
+    expect(screen.getByText('1 vaga com oferta para você escolher')).toBeInTheDocument()
+    expect(screen.getByText('2 sessões sem escala nos próximos 30 dias')).toBeInTheDocument()
+    expect(screen.getByText('1 escala espera sua confirmação')).toBeInTheDocument()
+    expect(screen.getByText('2 vagas abertas em que você pode se oferecer')).toBeInTheDocument()
+    expect(screen.queryByText('Nada pendente nas escalas')).not.toBeInTheDocument()
+  })
+
+  it('F7 esconde os itens zerados', async () => {
+    responder({ pendencias: respostaPendencias({ confirmacoes_pendentes: 3 }) })
+    renderizar('coordenadora')
+
+    expect(await screen.findByText('3 escalas esperam sua confirmação')).toBeInTheDocument()
+    expect(screen.queryByText(/esperam sua aprovação/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/pedidos de troca/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/vagas com oferta/)).not.toBeInTheDocument()
+  })
+
+  it('F8 cada item leva para a tela da escala', async () => {
+    responder({
+      pendencias: respostaPendencias({ escalas_a_aprovar: 1, vagas_abertas_para_mim: 1 }),
+    })
+    const usuarioEvt = userEvent.setup()
+    const onSelecionarTela = renderizar('coordenadora')
+
+    await usuarioEvt.click(await screen.findByRole('button', { name: '1 escala espera sua aprovação' }))
+    expect(onSelecionarTela).toHaveBeenCalledWith('escalas')
+
+    await usuarioEvt.click(screen.getByRole('button', { name: '1 vaga aberta em que você pode se oferecer' }))
+    expect(onSelecionarTela).toHaveBeenCalledWith('minhas-escalas')
+  })
+
+  it('F9 sem pendências mostra o aviso', async () => {
+    responder()
+    renderizar('coordenadora')
+    expect(await screen.findByText('Nada pendente nas escalas')).toBeInTheDocument()
+  })
+
+  it('F10 falha na chamada não bloqueia o Início', async () => {
+    responder({ pendencias: { error: { status: 500, detail: 'erro' } } })
+    renderizar('coordenadora')
+
+    expect(await screen.findByText('Ninguém faz 12 anos nos próximos 30 dias.')).toBeInTheDocument()
+    expect(screen.getByText('Acesso rápido')).toBeInTheDocument()
+    expect(screen.queryByTestId('pendencias-escala')).not.toBeInTheDocument()
+  })
+
+  it('F11 formato inesperado não lança e esconde o cartão', async () => {
+    // A rota de pendências devolve o formato de age-alerts.
+    responder({
+      pendencias: respostaAlertas([
+        { participante_id: 'p1', nome: 'Ana Lima', matricula: 'M-1', faz_12_em: '2026-12-10' },
+      ]),
+    })
+    renderizar('coordenadora')
+
+    expect(await screen.findByText('Ninguém faz 12 anos nos próximos 30 dias.')).toBeInTheDocument()
+    expect(screen.queryByTestId('pendencias-escala')).not.toBeInTheDocument()
   })
 })

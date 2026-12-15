@@ -7,6 +7,8 @@ use App\Domain\Escalas\Contracts\GerirEscala;
 use App\Domain\Escalas\Models\Equipe;
 use App\Domain\Escalas\Models\Escala;
 use App\Domain\Escalas\Models\EscalaMembro;
+use App\Domain\Escalas\Models\OfertaVagaEscala;
+use App\Domain\Escalas\Models\SolicitacaoTrocaEscala;
 use App\Domain\Escalas\Models\VagaEscala;
 use App\Domain\Identidade\Contracts\ConsultarEquipeEbi;
 use App\Domain\Identidade\Contracts\ContextoDecisao;
@@ -93,7 +95,13 @@ class GerenciadorEscala implements GerirEscala
                 return $escala;
             });
         } catch (UniqueConstraintViolationException $e) {
-            if (! str_contains($e->getMessage(), 'sessao_id')) {
+            // Casa com a restricao da sessao, nunca com `sessao_id` solto: o SQL
+            // do evento de auditoria gravado na mesma transacao carrega o
+            // `sessao_id` nos metadados e mascararia qualquer outra violacao
+            // como 409 escala_existente.
+            $mensagem = $e->getMessage();
+
+            if (! str_contains($mensagem, 'escala_sessao_id_unique') && ! str_contains($mensagem, 'escala.sessao_id')) {
                 throw $e;
             }
 
@@ -183,6 +191,126 @@ class GerenciadorEscala implements GerirEscala
             }
 
             return $this->salvarAlteracao($escala, $sessao, $autorId);
+        });
+    }
+
+    /**
+     * Copia a escala de uma sessao para outra do mesmo EBI. A origem e lida
+     * antes de autorizar: se ela sumir no meio (desfazer concorrente), o
+     * resultado e 404, nunca 500, e a copia segue com os membros ja lidos. A
+     * equipe do destino e carregada uma vez para o pre-filtro; a criacao ainda
+     * revalida cada membro na data do destino.
+     *
+     * @return array{escala: Escala, ignorados: list<array{usuario_id: string, motivo: string}>}
+     */
+    public function copiar(string $escalaOrigemId, string $sessaoDestinoId, ContextoDecisao $contexto, ?string $autorId): array
+    {
+        $origem = Escala::query()->findOrFail($escalaOrigemId);
+        $membros = $origem->membros()->ativos()->get();
+        $this->dona->garantirGerir($escalaOrigemId, $contexto);
+
+        $destino = $this->sessao($sessaoDestinoId);
+
+        if ($destino->ebiId !== (string) $origem->ebi_id) {
+            throw new ProblemException(
+                'sessao_fora_do_ebi',
+                'Sessão fora do EBI',
+                422,
+                'A sessão de destino precisa ser do mesmo EBI da escala de origem.',
+            );
+        }
+
+        $equipe = $this->equipe->equipe($destino->ebiId, $destino->igrejaId);
+        $elegiveis = [];
+        $ignorados = [];
+
+        foreach ($membros as $membro) {
+            $funcao = (string) $membro->funcao;
+
+            if ($this->elegivelOuMotivo($destino, $equipe, (string) $membro->usuario_id, $funcao) !== null) {
+                $ignorados[] = ['usuario_id' => (string) $membro->usuario_id, 'motivo' => 'membro_inelegivel'];
+
+                continue;
+            }
+
+            $elegiveis[] = ['usuario_id' => (string) $membro->usuario_id, 'funcao' => $funcao];
+        }
+
+        $escala = DB::transaction(function () use ($origem, $sessaoDestinoId, $elegiveis, $contexto, $autorId, $ignorados): Escala {
+            $escala = $this->criar(
+                $sessaoDestinoId,
+                (int) $origem->estimativa_participantes,
+                $elegiveis,
+                $contexto,
+                $autorId,
+                (string) $origem->equipe_id,
+            );
+
+            $this->auditoria->registrar([
+                'acao' => 'escala.copiada',
+                'recurso' => 'escala',
+                'ator_id' => $autorId,
+                'origem' => 'api',
+                'escopo' => 'ebi:'.$escala->ebi_id,
+                'metadados_minimizados' => [
+                    'escala_id' => (string) $escala->id,
+                    'escala_origem_id' => (string) $origem->id,
+                    'sessao_id' => $sessaoDestinoId,
+                    'sessao_origem_id' => (string) $origem->sessao_id,
+                    'copiados' => count($elegiveis),
+                    'ignorados' => count($ignorados),
+                ],
+            ]);
+
+            return $escala;
+        });
+
+        return ['escala' => $escala, 'ignorados' => $ignorados];
+    }
+
+    /**
+     * Desfaz a escala de uma sessao prevista ou aberta. Remove fisicamente, na
+     * ordem: ofertas, trocas, vagas, membros e a escala. Audita `escala.desfeita`
+     * antes dos deletes, na mesma transacao, com as contagens do que sai.
+     */
+    public function desfazer(string $escalaId, ContextoDecisao $contexto, ?string $autorId): void
+    {
+        $this->trava->executar($escalaId, function (Escala $escala) use ($escalaId, $contexto, $autorId): void {
+            $this->dona->garantirGerir($escalaId, $contexto);
+            $this->sessaoEditavel((string) $escala->sessao_id);
+
+            $membroIds = $escala->membros()->ativos()->pluck('id')->all();
+            $vagaIds = $escala->vagas()->pluck('id')->all();
+
+            $this->auditoria->registrar([
+                'acao' => 'escala.desfeita',
+                'recurso' => 'escala',
+                'ator_id' => $autorId,
+                'origem' => 'api',
+                'escopo' => 'ebi:'.$escala->ebi_id,
+                'metadados_minimizados' => [
+                    'escala_id' => (string) $escala->id,
+                    'sessao_id' => (string) $escala->sessao_id,
+                    'equipe_id' => (string) $escala->equipe_id,
+                    'status_anterior' => (string) $escala->status,
+                    'membros' => count($membroIds),
+                    'trocas_pendentes' => SolicitacaoTrocaEscala::query()
+                        ->whereIn('escala_membro_id', $membroIds)
+                        ->where('status', SolicitacaoTrocaEscala::STATUS_PENDENTE)
+                        ->count(),
+                    'vagas_abertas' => $escala->vagas()->where('status', VagaEscala::STATUS_ABERTA)->count(),
+                    'ofertas_pendentes' => OfertaVagaEscala::query()
+                        ->whereIn('vaga_id', $vagaIds)
+                        ->where('status', OfertaVagaEscala::STATUS_PENDENTE)
+                        ->count(),
+                ],
+            ]);
+
+            OfertaVagaEscala::query()->whereIn('vaga_id', $vagaIds)->delete();
+            SolicitacaoTrocaEscala::query()->whereIn('escala_membro_id', $membroIds)->delete();
+            VagaEscala::query()->where('escala_id', $escala->id)->delete();
+            EscalaMembro::query()->where('escala_id', $escala->id)->delete();
+            $escala->delete();
         });
     }
 
@@ -452,9 +580,25 @@ class GerenciadorEscala implements GerirEscala
 
     private function garantirElegivel(IntervaloSessao $sessao, string $usuarioId, string $funcao): void
     {
+        $motivo = $this->elegivelOuMotivo($sessao, $this->equipe->equipe($sessao->ebiId, $sessao->igrejaId), $usuarioId, $funcao);
+
+        if ($motivo !== null) {
+            throw new ProblemException($motivo, 'Membro inelegível', 422, 'Esta pessoa não é elegível para esta função na data da sessão.');
+        }
+    }
+
+    /**
+     * Elegibilidade de um membro na data da sessao. Recebe a equipe ja
+     * carregada para a copia consultar uma vez por copia, nao por membro.
+     * Devolve o codigo do motivo ou `null` quando a pessoa pode ser escalada.
+     *
+     * @param  array<int, array{usuario_id: string, nome: string, papeis: array<int, string>}>  $equipe
+     */
+    private function elegivelOuMotivo(IntervaloSessao $sessao, array $equipe, string $usuarioId, string $funcao): ?string
+    {
         $papeis = null;
 
-        foreach ($this->equipe->equipe($sessao->ebiId, $sessao->igrejaId) as $membro) {
+        foreach ($equipe as $membro) {
             if ($membro['usuario_id'] === $usuarioId) {
                 $papeis = $membro['papeis'];
                 break;
@@ -462,21 +606,12 @@ class GerenciadorEscala implements GerirEscala
         }
 
         if ($papeis === null || array_intersect($papeis, EscalaMembro::PAPEIS_POR_FUNCAO[$funcao]) === []) {
-            throw new ProblemException(
-                'membro_inelegivel',
-                'Membro inelegível',
-                422,
-                $papeis === null
-                    ? 'Esta pessoa não pertence Ã  equipe deste EBI.'
-                    : 'O papel desta pessoa não permite esta funÃ§Ã£o na escala.',
-            );
+            return 'membro_inelegivel';
         }
 
         $vigencias = $this->equipe->vigencias([$usuarioId], $sessao->ebiId, $sessao->igrejaId)[$usuarioId] ?? [];
 
-        if (! $this->vigenteNaData($vigencias, $sessao->dataLocal, $funcao)) {
-            throw new ProblemException('membro_inelegivel', 'Membro inelegível', 422, 'O vínculo desta pessoa não está vigente na data da sessão.');
-        }
+        return $this->vigenteNaData($vigencias, $sessao->dataLocal, $funcao) ? null : 'membro_inelegivel';
     }
 
     /**

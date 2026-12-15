@@ -71,14 +71,76 @@ No detalhe você vê e faz:
 Se a mesma auxiliar estiver escalada em duas sessões que se sobrepõem, o sistema marca o
 **conflito** na linha da pessoa. A coordenação resolve retirando uma das escalas ou pedindo troca.
 
+### Copiar de outra sessão
+
+Quando a sessão anterior já tinha a escala certa, não é preciso remontar: dá para repetir a escala
+de outra sessão do mesmo EBI.
+
+1. Na linha da sessão **Sem escala**, toque em **Montar**.
+2. Toque em **Copiar de outra sessão**.
+3. Em **Copiar de**, escolha a sessão de origem — aparecem as sessões com escala das últimas 8
+   semanas e dos próximos 30 dias; a coordenação vê as da própria equipe.
+4. Toque em **Copiar escala**.
+
+Vêm as pessoas e as funções da escala anterior, com a mesma estimativa e a mesma equipe. A escala
+nova nasce **prevista** e ainda precisa de aprovação. Confirmações, trocas, vagas e presença **não**
+vêm: são da sessão anterior.
+
+Quem já não está elegível para a data da sessão nova fica de fora, e o aviso diz quantas pessoas:
+"Escala copiada. 2 pessoas não foram copiadas porque já não estão elegíveis." A lista de quem
+entrou aparece na própria escala. Sem nenhuma sessão para copiar, o botão não aparece.
+
+### Desfazer a escala
+
+Escala montada na sessão errada, ou com a equipe errada, pode ser desfeita inteira em vez de
+corrigida pessoa a pessoa.
+
+1. Abra **Detalhe** na sessão da escala (só sessão **prevista** ou **aberta**).
+2. Toque em **Desfazer escala**.
+3. A confirmação mostra o que sai: "Isto remove 4 pessoas, 1 troca pendente e 2 vagas abertas desta
+   escala. Não dá para desfazer."
+4. Confirme em **Desfazer escala**.
+
+A sessão volta a **Sem escala** e pode receber outra escala. A escala **aprovada** também pode ser
+desfeita — a aprovação não impede a correção. A sessão já **encerrada** (ou cancelada) não: a
+equipe já trabalhou, e a presença não pode ser apagada por aqui.
+
+O que sai não deixa linha na escala: a auditoria do EBI guarda o evento **Escala desfeita**, com
+quem desfez, quando, e quantas pessoas, trocas, vagas e ofertas saíram.
+
+### Pendências no Início
+
+O **Início** traz o cartão **Pendências de escalas**, com o que espera por você nos próximos 30
+dias:
+
+| Item | Para onde leva |
+|---|---|
+| "N escalas esperam sua aprovação" | **Escalas** |
+| "N pedidos de troca para decidir" | **Escalas** |
+| "N vagas com oferta para você escolher" | **Escalas** |
+| "N sessões sem escala nos próximos 30 dias" | **Escalas** |
+| "N escalas esperam sua confirmação" | **Minhas escalas** |
+| "N vagas abertas em que você pode se oferecer" | **Minhas escalas** |
+
+Só aparece o que é maior que zero; sem nada, o cartão diz "Nada pendente nas escalas". Os itens de
+gestão seguem o **contexto de atuação** escolhido: no contexto da igreja ou do EBI você vê as
+pendências daquele território; como Super Admin, só as suas. O cartão não avisa o que é *novo*
+desde a última visita — para isso é preciso abrir a tela.
+
 ## Quem aprova
 
 | Ação | Quem |
 |---|---|
 | Montar, alterar e retirar pessoas da escala | Coordenação dona da escala, Admin da igreja |
+| **Copiar** a escala de outra sessão | A mesma regra, na escala de origem |
+| **Desfazer** a escala | A mesma regra, enquanto a sessão não aconteceu |
 | **Aprovar** a escala | Coordenação chefe; sem chefe vigente, o Admin da igreja decide no lugar |
 | Decidir troca | Coordenação chefe |
 | Ver a escala do EBI | Administradores, coordenação, ministério local |
+
+Copiar e desfazer exigem a mesma permissão de montar, e a coordenação que não é dona da escala
+recebe a recusa `nao_e_dona_da_escala` — inclusive para copiar: ninguém lê os membros da equipe de
+outra coordenação por esse caminho.
 
 A regra de aprovação existe para o EBI não ficar sem adulto suficiente em uma sessão. Aprovar é
 dizer "esta equipe é a que vai trabalhar".

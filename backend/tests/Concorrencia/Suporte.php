@@ -2,6 +2,7 @@
 
 namespace Tests\Concorrencia;
 
+use App\Domain\Auditoria\Models\EventoAuditoria;
 use App\Domain\Escalas\Models\Equipe;
 use App\Domain\Escalas\Models\Escala;
 use App\Domain\Escalas\Models\EscalaMembro;
@@ -265,5 +266,46 @@ final class Suporte
         $membroId = OfertaVagaEscala::query()->whereKey($ofertaId)->value('membro_criado_id');
 
         return $membroId === null ? null : EscalaMembro::query()->find($membroId);
+    }
+
+    /**
+     * Nenhum processo pode ter estourado: perder a corrida e' `code:...` (ou
+     * `ok`), nunca erro de banco. Falhar aqui significa que a corrida produziu
+     * um 500 ou um deadlock.
+     */
+    public static function semErro(string ...$saidas): void
+    {
+        foreach ($saidas as $saida) {
+            expect($saida)->not->toStartWith('erro:', substr($saida, 0, 400));
+        }
+    }
+
+    /** Quantos eventos de auditoria com esta acao foram gravados. */
+    public static function eventos(string $acao): int
+    {
+        return EventoAuditoria::query()->where('acao', $acao)->count();
+    }
+
+    /**
+     * Nenhuma linha dependente sobrevive sem o pai. O desfazer apaga na ordem
+     * ofertas -> trocas -> vagas -> membros -> escala; qualquer contagem
+     * diferente de zero aponta para uma corrida que deixou lixo no banco.
+     */
+    public static function semOrfaos(): void
+    {
+        expect([
+            'membros' => EscalaMembro::query()
+                ->whereNotIn('escala_id', Escala::query()->select('id'))
+                ->count(),
+            'vagas' => VagaEscala::query()
+                ->whereNotIn('escala_id', Escala::query()->select('id'))
+                ->count(),
+            'ofertas' => OfertaVagaEscala::query()
+                ->whereNotIn('vaga_id', VagaEscala::query()->select('id'))
+                ->count(),
+            'trocas' => SolicitacaoTrocaEscala::query()
+                ->whereNotIn('escala_membro_id', EscalaMembro::query()->select('id'))
+                ->count(),
+        ])->toBe(['membros' => 0, 'vagas' => 0, 'ofertas' => 0, 'trocas' => 0]);
     }
 }

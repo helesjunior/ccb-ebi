@@ -1,17 +1,19 @@
 # RF-07 — Escalas
 
-**Status:** implementado na Etapa 7 (E07), exceto a notificação (item 5) · **Épico:** [E07](../../07-produto/backlog-epicos.md) · **Fase:** 2
+**Status:** implementado na Etapa 7 (E07); a notificação do item 5 chegou dentro do sistema na 2.23 e o e-mail/push ficam para o E12 · **Épico:** [E07](../../07-produto/backlog-epicos.md) · **Fase:** 2
 
 ## Requisitos
 1. Criar escalas de coordenadoras e auxiliares por sessão, com função, situação do membro (escalado, confirmado, troca solicitada, substituído) e a presença conferida ao fim da sessão. A situação da escala é `prevista` ou `aprovada`; alterar a equipe ou a estimativa depois de aprovada faz a escala voltar a `prevista` ([ADR-0033](../../06-arquitetura/decisoes/ADR-0033-coordenadora-chefe-e-regras-da-escala.md)).
 2. Detectar conflitos de horário entre igrejas e alertar sobre lacunas de cobertura. O conflito é informativo e não bloqueia a escala.
 3. Toda sessão exige a **equipe mínima** definida no [ADR-0010](../../06-arquitetura/decisoes/ADR-0010-equipe-minima-e-aprovacao-de-escala.md) (fórmula, estimativa digitada e aviso durante a sessão); a escala é **aprovada pela coordenadora chefe** do EBI — ou pelo `adm_igreja` quando não há chefe vigente —, que também decide as trocas ([ADR-0033](../../06-arquitetura/decisoes/ADR-0033-coordenadora-chefe-e-regras-da-escala.md)).
 4. Permitir confirmação e pedido de troca pela equipe.
-5. Notificar a equipe sobre novas escalas, alterações e lembretes, conforme preferências. *(pendente: não entra na E07)*
+5. Notificar a equipe sobre novas escalas, alterações e lembretes, conforme preferências. *(dentro do sistema: cartão "Pendências de escalas" no Início (2.23); e-mail/push no E12)*
 6. Manter histórico de escala planejada versus cumprida: o relatório compara a escala aprovada com a presença registrada e o M-06 mostra a cobertura.
 7. Cada coordenadora monta e mantém a **própria equipe** de auxiliares; uma auxiliar pode servir a mais de uma coordenadora. A escala nasce de uma dessas equipes e pertence à equipe: a dona da equipe é a dona da escala ([ADR-0034](../../06-arquitetura/decisoes/ADR-0034-equipes-da-coordenadora-e-vaga-de-escala.md)).
 8. A escala cresce no dia: incluir membro depois de aprovada **preserva a aprovação**; retirar membro, mudar função ou estimativa faz voltar a `prevista`.
 9. Faltas: a dona abre uma **vaga**, visível a todos os auxiliares do EBI; cada um pode se oferecer, e **só a dona escolhe**. Quem é escolhida entra já `confirmado`. A chefe é avisada e não aprova a vaga.
+10. Desfazer uma escala de sessão `prevista` ou `aberta` remove a escala e o que pende dela (membros, vagas, ofertas e trocas), com registro de auditoria; escala de sessão encerrada não é desfeita ([ADR-0035](../../06-arquitetura/decisoes/ADR-0035-desfazer-escala-pendencias-e-copia.md)).
+11. Copiar uma escala de outra sessão do mesmo EBI reaproveita as pessoas ainda elegíveis e informa quem ficou de fora; a cópia nasce `prevista`, sem aprovação, confirmações, trocas ou vagas ([ADR-0035](../../06-arquitetura/decisoes/ADR-0035-desfazer-escala-pendencias-e-copia.md)).
 
 ## Critérios de aceite novos
 - Toda escala tem uma equipe dona (`equipe_id` obrigatório); sem equipe da coordenadora, montar oferece o atalho "Criar minha equipe".
@@ -27,5 +29,5 @@
 - Critérios de aceite: [CA-12](../criterios-de-aceite.md#ca-12), [CA-20](../criterios-de-aceite.md#ca-20)
 - Métricas: [M-06](../../02-regras-de-negocio/metricas-e-indicadores.md)
 - Dados: `equipe`, `equipe_membro`, `escala`, `escala_membro`, `solicitacao_troca_escala`, `vaga_escala`, `oferta_vaga_escala`, `vinculo_acesso.chefe_de_ebi_id`
-- API: `GET /ebis/{id}/schedules`, `GET /schedules/{id}`, `POST /sessions/{id}/schedules`, `POST /schedules/{id}/approve`, `/schedule-swaps`, `GET /me/schedules`, `GET/POST /ebis/{id}/equipes`, `GET /equipes/{id}`, `POST/DELETE /equipes/{id}/members`, `/schedule-vacancies`, `GET /me/schedule-vacancies`, `/schedule-vacancy-offers/{id}`
-- Decisão: [ADR-0033](../../06-arquitetura/decisoes/ADR-0033-coordenadora-chefe-e-regras-da-escala.md), [ADR-0034](../../06-arquitetura/decisoes/ADR-0034-equipes-da-coordenadora-e-vaga-de-escala.md)
+- API: `GET /ebis/{id}/schedules`, `GET /schedules/{id}`, `POST /sessions/{id}/schedules`, `POST /schedules/{id}/approve`, `DELETE /schedules/{id}`, `POST /schedules/{id}/copy`, `/schedule-swaps`, `GET /me/schedules`, `GET /me/schedule-pendencies`, `GET/POST /ebis/{id}/equipes`, `GET /equipes/{id}`, `POST/DELETE /equipes/{id}/members`, `/schedule-vacancies`, `GET /me/schedule-vacancies`, `/schedule-vacancy-offers/{id}`
+- Decisão: [ADR-0033](../../06-arquitetura/decisoes/ADR-0033-coordenadora-chefe-e-regras-da-escala.md), [ADR-0034](../../06-arquitetura/decisoes/ADR-0034-equipes-da-coordenadora-e-vaga-de-escala.md), [ADR-0035](../../06-arquitetura/decisoes/ADR-0035-desfazer-escala-pendencias-e-copia.md)

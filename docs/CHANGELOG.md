@@ -2,6 +2,17 @@
 
 Formato: versão, data, autor e mudanças. Itens mais recentes primeiro.
 
+## 2.23 - 14/12/2026
+
+Dívidas da 2.22: desfazer e copiar escala, pendências de escala no Início, vínculo pedido pelo responsável e a saída da rota individual de contingência.
+
+- **Desfazer escala (RF-07):** `DELETE /schedules/{id}` (`escala.gerenciar`) apaga a escala inteira de uma sessão `prevista` ou `aberta` — ofertas de vaga, trocas, vagas, membros e a escala — e deixa a sessão livre para montar outra. Só a dona, a `coordenadora_chefe` e o `adm_igreja` do território (`403 nao_e_dona_da_escala`); sessão em outro estado responde `409 sessao_em_estado_invalido`. O evento `escala.desfeita` é gravado antes dos deletes, na mesma transação, com as contagens. Na tela Escalas, o botão destrutivo só aparece com a sessão `prevista`/`aberta`, e a confirmação lista os impactos.
+- **Copiar de outra sessão (RF-07):** `POST /schedules/{id}/copy` cria a escala de outra sessão do mesmo EBI, com a mesma equipe e estimativa. A origem pode estar em qualquer status; o destino precisa estar `prevista` ou `aberta` e sem escala (`409 escala_existente`; `422 sessao_fora_do_ebi`). Só os membros ativos elegíveis na data do destino entram — quem não passa volta em `ignorados` (`membro_inelegivel`), sem derrubar a cópia. Não copia aprovação, confirmações, trocas, vagas nem presença, e audita `escala.copiada` sem nomes. A tela busca as sessões de 56 dias atrás a 30 dias à frente e, para a coordenadora, só as da própria equipe.
+- **Pendências de escala no Início (RF-07):** `GET /me/schedule-pendencies` devolve os contadores da janela de hoje a hoje+30 (fuso `America/Sao_Paulo`): escalas a aprovar, trocas a decidir, ofertas a escolher, sessões sem escala, confirmações pendentes e vagas abertas para mim. Cada contador usa a mesma regra da ação que ele leva, e os de gestão só são calculados com `X-Acting-Scope` de escopo EBI ou igreja. O cartão do Início não bloqueia a tela quando a chamada falha.
+- **Vínculo pedido pelo responsável (PR #52, RF-03):** o responsável pede o vínculo com a criança em **Vínculos → Pedir vínculo**, por matrícula e data de nascimento (as duas precisam bater), ou cadastra a criança que ainda não tem cadastro. A resposta é sempre "Pedido enviado" e a coordenação aprova; na aprovação, ela escolhe qual vínculo sem conta o responsável assume. Limite de 10 pedidos por hora por conta e 5 por hora por matrícula (`429` com `Retry-After`); pedido repetido em aberto responde `409`. O Cadastro assistido sai do menu do responsável, e `POST /participants/assisted` passa a recusá-lo (`403`), continuando aceito para a coordenação.
+- **Quebras de contrato:** `POST /sessions/{id}/contingency-attendance` deixa de existir (404). A lista em papel é lançada só pelo lote, `POST /sessions/{id}/contingency-attendance/batch`, que já era o usado pela tela; o OpenAPI, o catálogo de endpoints e o cliente gerado perdem a rota individual.
+- **Fora desta versão:** notificação externa da equipe e da chefia (E12); indicador de "nova atividade"; mesclar presenças; restringir a presença da contingência ao território; seletor de igreja no formulário de correção; conflito de horário sem bloqueio na vaga; transferir a dona da escala; coordenadora falta com a sessão aberta; reforço da escala depois do encerramento.
+
 ## 2.22 - 27/11/2026
 
 Dívidas acumuladas da 2.16 a 2.21: telas que faltavam, aviso dos 12 anos, contingência em lote e escopo na auditoria.

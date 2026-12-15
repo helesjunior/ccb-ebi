@@ -1314,6 +1314,66 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [escalas]
+      summary: Desfazer a escala
+      description: >-
+        Exige `escala.gerenciar` e a dona da escala, a `coordenadora_chefe` ou o
+        `adm_igreja` do território (403 `nao_e_dona_da_escala`). Só com a
+        sessão `prevista` ou `aberta` (409 `sessao_em_estado_invalido`). Apaga
+        a escala inteira, na ordem: ofertas de vaga, trocas, vagas e membros; a
+        sessão fica livre para uma escala nova. Registra `escala.desfeita` com
+        as contagens antes de apagar. Responde 204 sem corpo.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/XActingScope'
+        - $ref: '#/components/parameters/SessaoId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '204':
+          description: Escala desfeita
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /schedules/{id}/copy:
+    post:
+      tags: [escalas]
+      summary: Copiar a escala para outra sessão do mesmo EBI
+      description: >-
+        `{id}` e a escala de origem. Exige `escala.gerenciar` e a dona da
+        escala, a `coordenadora_chefe` ou o `adm_igreja` do território (403
+        `nao_e_dona_da_escala`); a origem pode estar em sessao de qualquer
+        status. O destino precisa ser do mesmo EBI (422 `sessao_fora_do_ebi`),
+        estar `prevista` ou `aberta` (409 `sessao_em_estado_invalido`) e nao
+        ter escala (409 `escala_existente`). A escala nova nasce `prevista`,
+        com a mesma equipe e estimativa, e so os membros ativos elegiveis na
+        data do destino; quem nao passa vai em `ignorados` e nao derruba a
+        copia. Nao copia aprovacao, confirmacoes, trocas, vagas nem presenca.
+        Registra `escala.copiada`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/XActingScope'
+        - $ref: '#/components/parameters/SessaoId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CopiarEscalaInput' }
+      responses:
+        '201':
+          description: Escala copiada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CopiarEscalaResultado' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
   /schedules/{id}/approve:
     post:
       tags: [escalas]
@@ -1526,6 +1586,33 @@ paths:
                     items: { $ref: '#/components/schemas/MinhaEscala' }
         '401': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+  /me/schedule-pendencies:
+    get:
+      tags: [escalas]
+      summary: Pendencias das escalas do usuario
+      description: >-
+        Contadores calculados na hora para a janela de hoje ate hoje+30 (datas
+        em `America/Sao_Paulo`). Nao exige Gate de operacao: o recorte e o
+        vinculo do usuario autenticado. Os contadores de gestao
+        (`escalas_a_aprovar`, `trocas_a_decidir`, `ofertas_a_escolher`,
+        `sessoes_sem_escala`) so sao calculados com `X-Acting-Scope` de escopo
+        `ebi` ou `igreja`; sem contexto, ou em `pais`/`global`, vem 0. Os
+        pessoais (`confirmacoes_pendentes`, `vagas_abertas_para_mim`) nao
+        dependem do contexto. Nao devolve nomes nem ids.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/XActingScope'
+      responses:
+        '200':
+          description: Pendencias do usuario
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/PendenciasEscala' }
+        '401': { $ref: '#/components/responses/Problem' }
   /schedule-swaps:
     get:
       tags: [escalas]
@@ -2166,50 +2253,20 @@ paths:
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
-  /sessions/{id}/contingency-attendance:
-    post:
-      tags: [sessions]
-      summary: Lançar presença de lista em papel
-      description: >-
-        Registro contingencial de presença em papel, com motivo obrigatório.
-        Escrita idempotente (`Idempotency-Key`).
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/XActingScope'
-        - $ref: '#/components/parameters/SessaoId'
-        - $ref: '#/components/parameters/IdempotencyKey'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/PresencaContingenciaInput' }
-      responses:
-        '201':
-          description: Presença contingencial registrada
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [presenca]
-                properties:
-                  presenca: { $ref: '#/components/schemas/Presenca' }
-        '401': { $ref: '#/components/responses/Problem' }
-        '403': { $ref: '#/components/responses/Problem' }
-        '404': { $ref: '#/components/responses/Problem' }
-        '409': { $ref: '#/components/responses/Problem' }
-        '422': { $ref: '#/components/responses/Problem' }
   /sessions/{id}/contingency-attendance/batch:
     post:
       tags: [sessions]
       summary: Lançar a lista em papel de uma vez (CA6, CA7)
       description: >-
-        Até 100 participantes distintos com um único motivo. Cada linha roda como
-        a contingência individual, na própria transação, e falha sozinha
-        (`inelegivel`, `not_found` para inexistente ou mesclado,
-        `sessao_em_estado_invalido` se a sessão mudar no meio). Sessão não
-        `encerrada` responde 409 e não grava nada. Exige `sessao.gerenciar`.
-        Escrita idempotente (`Idempotency-Key`).
+        Até 100 participantes distintos com um único motivo, em sessão
+        `encerrada`. Cada linha é avaliada e gravada isoladamente, na própria
+        transação: participante inelegível (`inelegivel`), inexistente ou
+        mesclado (`not_found`) e sessão que deixe de estar `encerrada` no meio
+        (`sessao_em_estado_invalido`) falham só naquela linha. Presença válida
+        já existente não é duplicada: volta como `ja_existia`, com a presença
+        original. Cada linha criada grava um evento `presenca.contingencia` com
+        o motivo. Sessão não `encerrada` responde 409 e não grava nada. Exige
+        `sessao.gerenciar`. Escrita idempotente (`Idempotency-Key`).
       security:
         - bearerAuth: []
       parameters:
@@ -3879,6 +3936,48 @@ components:
       type: object
       properties:
         escala: { $ref: '#/components/schemas/Escala' }
+    CopiarEscalaInput:
+      type: object
+      required: [sessao_id]
+      properties:
+        sessao_id:
+          type: string
+          description: ULID da sessao de destino, do mesmo EBI da escala de origem.
+    CopiarEscalaResultado:
+      type: object
+      properties:
+        escala: { $ref: '#/components/schemas/Escala' }
+        ignorados:
+          type: array
+          description: >-
+            Membros ativos da origem que nao sao elegiveis na data da sessao de
+            destino. O `motivo` e o codigo do problema, nunca texto livre.
+          items:
+            type: object
+            required: [usuario_id, motivo]
+            properties:
+              usuario_id: { type: string }
+              motivo: { type: string, enum: [membro_inelegivel] }
+    PendenciasEscala:
+      type: object
+      required:
+        - inicio
+        - fim
+        - escalas_a_aprovar
+        - trocas_a_decidir
+        - ofertas_a_escolher
+        - sessoes_sem_escala
+        - confirmacoes_pendentes
+        - vagas_abertas_para_mim
+      properties:
+        inicio: { type: string, format: date }
+        fim: { type: string, format: date }
+        escalas_a_aprovar: { type: integer, minimum: 0 }
+        trocas_a_decidir: { type: integer, minimum: 0 }
+        ofertas_a_escolher: { type: integer, minimum: 0 }
+        sessoes_sem_escala: { type: integer, minimum: 0 }
+        confirmacoes_pendentes: { type: integer, minimum: 0 }
+        vagas_abertas_para_mim: { type: integer, minimum: 0 }
     PresencaEquipeInput:
       type: object
       required: [membros]
@@ -3900,6 +3999,7 @@ components:
         fim_previsto: { type: string, format: date-time }
         sessao_status: { type: string }
         escala_id: { type: [string, 'null'] }
+        equipe_id: { type: [string, 'null'] }
         situacao:
           type: string
           enum: [sem_escala, cancelada, abaixo_do_minimo, aguardando_aprovacao, aprovada]
@@ -4225,12 +4325,6 @@ components:
         erro: { type: string, description: 'inelegivel | not_found (inexistente ou mesclado) | sessao_em_estado_invalido' }
         motivo_bloqueio: { type: [string, 'null'] }
         presenca: { $ref: '#/components/schemas/Presenca' }
-    PresencaContingenciaInput:
-      type: object
-      required: [participante_id, motivo]
-      properties:
-        participante_id: { type: string }
-        motivo: { type: string, minLength: 3, maxLength: 255 }
     EstornoInput:
       type: object
       required: [motivo]

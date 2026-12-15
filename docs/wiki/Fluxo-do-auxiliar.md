@@ -5,6 +5,10 @@ conflito e registra presença das crianças quando autorizado.
 
 ![Início do auxiliar](images/10-inicio-auxiliar.png)
 
+No **Início**, o cartão **Pendências de escalas** lembra o que espera por você: quantas escalas
+aguardam sua confirmação e quantas vagas abertas você pode cobrir. Cada linha leva direto à tela;
+veja [Escalas](Escalas).
+
 ## 1. Ver a própria agenda
 
 Menu **Minhas escalas**. O período padrão já vem preenchido.
