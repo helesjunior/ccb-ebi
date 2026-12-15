@@ -24,6 +24,10 @@ foreach ([
 // no SQLite). Precisa vir depois do bloco acima, que fixa `sqlite`.
 require_once __DIR__.'/Concorrencia/ambiente.php';
 
+// Helpers dos testes de escala ficam fora dos arquivos `*Test.php` para valerem
+// tambem quando um arquivo novo roda isolado (`--filter`).
+require_once __DIR__.'/Feature/Escalas/Helpers.php';
+
 use App\Domain\Identidade\Models\Papel;
 use App\Domain\Identidade\Models\Usuario;
 use App\Domain\Identidade\Models\VinculoAcesso;

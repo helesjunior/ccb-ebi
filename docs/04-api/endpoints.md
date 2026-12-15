@@ -90,12 +90,15 @@ Proposta inicial, prefixo `/api/v1`. Rotas marcadas *novo* não existiam na vers
 | GET | `/ebis/{id}/schedules` | Consultar escala (era `/roster`) *novo (E07)* (`no OpenAPI`) | RF-07 |
 | POST | `/sessions/{id}/schedules` | Criar escala, a partir da equipe da coordenadora (`equipe_id` obrigatório) *novo (E07)* (`no OpenAPI`) | RF-07 |
 | GET/PATCH | `/schedules/{id}` | Detalhe (com `equipe`, `pode_gerir`, `pode_escolher_oferta`) e estimativa da escala *novo (E07)* (`no OpenAPI`) | RF-07 |
+| DELETE | `/schedules/{id}` | Desfazer a escala de uma sessão prevista ou aberta *novo (2.23)* (`no OpenAPI`) | RF-07 |
+| POST | `/schedules/{id}/copy` | Copiar a escala de uma sessão para outra sessão do mesmo EBI *novo (2.23)* (`no OpenAPI`) | RF-07 |
 | POST | `/schedules/{id}/members` | Incluir membro na escala *novo (E07)* (`no OpenAPI`) | RF-07 |
 | PATCH/DELETE | `/schedule-members/{id}` | Mudar funcao e retirar membro *novo (E07)* (`no OpenAPI`) | RF-07 |
 | POST | `/schedules/{id}/approve` | Aprovação pela coordenadora chefe (sem chefe, `adm_igreja`) *novo (E07)* (`no OpenAPI`) | RF-07 |
 | PUT | `/schedules/{id}/team-attendance` | Presença da equipe planejado × cumprido, com a sessão encerrada *novo (E07)* (`no OpenAPI`) | RF-07 |
 | POST | `/schedule-members/{id}/confirm` | Confirmação da própria vaga pelo membro *novo (E07)* (`no OpenAPI`) | RF-07 |
 | GET | `/me/schedules` | Minhas escalas no período (máx. 92 dias) *novo (E07)* (`no OpenAPI`) | RF-07 |
+| GET | `/me/schedule-pendencies` | Pendências das escalas do usuário nos próximos 30 dias *novo (2.23)* (`no OpenAPI`) | RF-07 |
 | POST | `/schedule-swaps` | Pedir troca de vaga *novo (E07)* (`no OpenAPI`) | RF-07 |
 | GET | `/schedule-swaps` | Trocas do EBI, por `ebi_id` e opcional `status` *novo (E07)* (`no OpenAPI`) | RF-07 |
 | PATCH | `/schedule-swaps/{id}` | Aprovar ou recusar a troca *novo (E07)* (`no OpenAPI`) | RF-07 |
@@ -120,7 +123,6 @@ Proposta inicial, prefixo `/api/v1`. Rotas marcadas *novo* não existiam na vers
 | GET/PATCH | `/sessions/{id}` | Detalhe (com `escala_id` para a presença da equipe) e correção da sessão *novo* (`no OpenAPI`) | RF-06 |
 | POST | `/sessions/{id}/open`, `/sessions/{id}/close`, `/sessions/{id}/cancel` | Ciclo da sessão *novo* (`no OpenAPI`) | RF-06 |
 | GET | `/sessions/{id}/participants` | Buscar participantes elegíveis na sessão (finalidade obrigatória) *novo* (`no OpenAPI`) | RF-08 |
-| POST | `/sessions/{id}/contingency-attendance` | Lançar presença de lista em papel *novo* (`no OpenAPI`) | RNF-03 |
 | POST | `/sessions/{id}/contingency-attendance/batch` | Lançar a lista em papel de uma vez (até 100, resultado por linha) *novo* (`no OpenAPI`) | RNF-03 |
 | GET | `/participants/{id}/attendance` | Histórico de presenças (operador) *novo* (`no OpenAPI`) | RF-08 |
 

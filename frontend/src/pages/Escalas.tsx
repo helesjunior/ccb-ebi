@@ -10,8 +10,10 @@ import {
   alterarEstimativa,
   aprovarEscala,
   cancelarVaga,
+  copiarEscala,
   criarEscala,
   decidirTroca,
+  desfazerEscala,
   equipeDoEbi,
   type EquipeResumo,
   escolherOferta,
@@ -26,6 +28,7 @@ import {
   type MembroDaEquipe,
   type VagaEscala,
 } from '../api/escalas'
+import { ConfirmarAcao } from '../components/ConfirmarAcao'
 import { EstadoTabela } from '../components/EstadoTabela'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -62,10 +65,58 @@ const SITUACOES_TROCA: Record<string, string> = {
   expirada: 'Expirada',
 }
 
-function daquiTrintaDias() {
+/** Data local no formato do `<input type="date">`, deslocada em dias. */
+function deslocarDias(dias: number) {
   const data = new Date()
-  data.setDate(data.getDate() + 30)
+  data.setDate(data.getDate() + dias)
   return `${data.getFullYear()}-${String(data.getMonth() + 1).padStart(2, '0')}-${String(data.getDate()).padStart(2, '0')}`
+}
+
+function daquiTrintaDias() {
+  return deslocarDias(30)
+}
+
+/**
+ * Janela fixa de onde saem as escalas que podem ser copiadas: 8 semanas atrás
+ * até 30 dias à frente, independente do período visível na lista (02-spec 5.5).
+ */
+const DIAS_DE_CANDIDATAS = 56
+
+/**
+ * Candidatas a origem da cópia: só sessões que já têm escala, fora a sessão de
+ * destino, da mais recente para a mais antiga. A coordenadora só copia das
+ * escalas da própria equipe; chefe e `adm_igreja` veem todas.
+ */
+function filtraCandidatas(
+  resumos: EscalaResumo[],
+  sessaoDestino: string,
+  equipeDaCoordenadora: string | null,
+): EscalaResumo[] {
+  return resumos
+    .filter((r) => Boolean(r.escala_id) && r.sessao_id !== sessaoDestino)
+    .filter((r) => equipeDaCoordenadora === null || r.equipe_id === equipeDaCoordenadora)
+    .sort((a, b) => (b.inicio_previsto ?? '').localeCompare(a.inicio_previsto ?? ''))
+}
+
+/** Só sessão prevista ou aberta aceita desfazer (fora disso o servidor responde 409). */
+function aceitaDesfazer(escala: Escala): boolean {
+  return ['prevista', 'aberta'].includes(escala.sessao?.status ?? '')
+}
+
+/**
+ * Impactos do desfazer com os números do detalhe já carregado; as trocas só
+ * são conhecidas por quem as decide na tela (`null` vira texto sem número).
+ */
+function impactosDoDesfazer(escala: Escala, trocasPendentes: number | null): string {
+  const pessoas = (escala.membros ?? []).filter((m) => m.status !== 'substituido').length
+  const vagas = (escala.vagas ?? []).filter((v) => v.status === 'aberta').length
+  const textoPessoas = `${pessoas} ${pessoas === 1 ? 'pessoa' : 'pessoas'}`
+  const textoVagas = `${vagas} ${vagas === 1 ? 'vaga aberta' : 'vagas abertas'}`
+  if (trocasPendentes === null) {
+    return `Isto remove ${textoPessoas} e ${textoVagas} desta escala. Não dá para desfazer.`
+  }
+  const textoTrocas = `${trocasPendentes} ${trocasPendentes === 1 ? 'troca pendente' : 'trocas pendentes'}`
+  return `Isto remove ${textoPessoas}, ${textoTrocas} e ${textoVagas} desta escala. Não dá para desfazer.`
 }
 
 /** Reduz a equipe mínima sem depender do formato livre do contrato. */
@@ -120,9 +171,17 @@ export function Escalas({
   const [vagaSubstitui, setVagaSubstitui] = useState('')
   const [equipesDisponiveis, setEquipesDisponiveis] = useState<EquipeResumo[]>([])
   const [equipeEscolhida, setEquipeEscolhida] = useState('')
+  const [candidatas, setCandidatas] = useState<EscalaResumo[]>([])
+  const [copiando, setCopiando] = useState(false)
+  const [copiandoAberto, setCopiandoAberto] = useState(false)
+  const [origemEscolhida, setOrigemEscolhida] = useState('')
 
   const podeAprovar = papeis.some((p) => ['coordenadora_chefe', 'adm_igreja'].includes(p))
   const podeGerir = papeis.some((p) => ['coordenadora', 'coordenadora_chefe', 'adm_igreja'].includes(p))
+  // O detalhe não traz as trocas: só quem as decide as conhece na tela.
+  const trocasPendentesDaEscala = escala && podeAprovar
+    ? trocas.filter((t) => t.escala_id === escala.id).length
+    : null
   // A leitura sem EBI explícito no contexto usa o primeiro EBI do usuário.
   const ebiDoContexto = contexto?.tipo_escopo === 'ebi' ? contexto.escopo_id : ''
 
@@ -180,11 +239,14 @@ export function Escalas({
     setErro(null)
     setSessaoAberta(sessaoId)
     setEscala(null)
+    limparCopia()
     const resumo = resumos.find((r) => r.sessao_id === sessaoId)
     // Sem escala ainda: a lista sabe a situação; o painel vira criação.
     if (!resumo?.escala_id) {
       setNovaEstimativa('')
-      await carregarEquipe()
+      const equipes = await carregarEquipe()
+      // Só quem monta a escala precisa saber de onde copiar.
+      if (podeGerir) await carregarCandidatas(sessaoId, equipes)
       return
     }
     const { data, error } = await obterEscala(resumo.escala_id)
@@ -197,13 +259,72 @@ export function Escalas({
     await carregarEquipe()
   }
 
-  async function carregarEquipe() {
-    if (!ebiId) return
+  /** Fecha o seletor de cópia ao trocar de sessão. */
+  function limparCopia() {
+    setCandidatas([])
+    setOrigemEscolhida('')
+    setCopiandoAberto(false)
+    setCopiando(false)
+  }
+
+  async function carregarEquipe(): Promise<EquipeResumo[]> {
+    if (!ebiId) return []
     const { data } = await equipeDoEbi(ebiId)
     setEquipe(data ?? [])
     // A lista de equipes tambem alimenta o seletor de quem monta a escala.
     const { data: todas } = await listarEquipes(ebiId)
-    setEquipesDisponiveis((todas ?? []) as EquipeResumo[])
+    const lista = (todas ?? []) as EquipeResumo[]
+    setEquipesDisponiveis(lista)
+    return lista
+  }
+
+  /**
+   * Candidatas à cópia: busca própria na janela fixa, sem depender do período
+   * visível na lista. A falha só esconde o botão — a criação segue normal.
+   */
+  async function carregarCandidatas(sessaoDestino: string, equipes: EquipeResumo[]) {
+    if (!ebiId) return
+    const equipeDaCoordenadora = contexto?.papel === 'coordenadora'
+      ? equipes.find((e) => e.coordenadora_id === (usuario?.id ?? ''))?.id ?? ''
+      : null
+    const { data, error } = await listarEscalas(
+      ebiId,
+      deslocarDias(-DIAS_DE_CANDIDATAS),
+      daquiTrintaDias(),
+    )
+    if (error) {
+      setCandidatas([])
+      return
+    }
+    setCandidatas(filtraCandidatas(data ?? [], sessaoDestino, equipeDaCoordenadora))
+  }
+
+  /** Copia a escala de outra sessão para a sessão aberta. */
+  async function copiar() {
+    if (!origemEscolhida || !sessaoAberta || enviando) return
+    setCopiando(true)
+    setErro(null)
+    const { data, ignorados, error } = await copiarEscala(origemEscolhida, sessaoAberta)
+    setCopiando(false)
+    if (error) {
+      setErro(lerErro(error, 'Não foi possível copiar a escala.').detail)
+      return
+    }
+    const quantos = ignorados?.length ?? 0
+    // Sem nomes: a tela só informa quantas pessoas ficaram de fora.
+    toast.success(
+      quantos === 0
+        ? 'Escala copiada.'
+        : quantos === 1
+          ? 'Escala copiada. 1 pessoa não foi copiada porque já não está elegível.'
+          : `Escala copiada. ${quantos} pessoas não foram copiadas porque já não estão elegíveis.`,
+    )
+    limparCopia()
+    if (data) {
+      setEscala(data)
+      setNovaEstimativa(String(data.estimativa_participantes ?? ''))
+    }
+    await Promise.all([carregarEquipe(), carregarEscalas()])
   }
 
   /**
@@ -327,6 +448,25 @@ export function Escalas({
     }
   }
 
+  /** Some com a escala e volta a sessão ao estado de criação. */
+  async function desfazer() {
+    const id = escala?.id
+    if (!id || enviando) return
+    setEnviando(true)
+    setErro(null)
+    const { error } = await desfazerEscala(id)
+    setEnviando(false)
+    if (error) {
+      // A escala continua na tela: o detalhe só sai quando o servidor confirma.
+      setErro(lerErro(error, 'Não foi possível desfazer a escala.').detail)
+      return
+    }
+    toast.success('Escala desfeita.')
+    setEscala(null)
+    setNovaEstimativa('')
+    await carregarEscalas()
+  }
+
   async function abrirVagaNaEscala() {
     if (!escala?.id) return
     const dados = await executar(
@@ -446,28 +586,57 @@ export function Escalas({
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             {!escala && podeGerir && (
-              <div className="flex flex-wrap items-end gap-3">
-                {equipesDisponiveis.some((e) => e.coordenadora_id === (usuario?.id ?? '')) === false
-                  && equipesDisponiveis.length > 0 && (
+              <>
+                <div className="flex flex-wrap items-end gap-3">
+                  {equipesDisponiveis.some((e) => e.coordenadora_id === (usuario?.id ?? '')) === false
+                    && equipesDisponiveis.length > 0 && (
+                    <div className="flex flex-col gap-2">
+                      <Label htmlFor="escala-equipe">Equipe que monta esta escala</Label>
+                      <Select value={equipeEscolhida} onValueChange={setEquipeEscolhida}>
+                        <SelectTrigger id="escala-equipe" className="w-full"><SelectValue placeholder="Escolha a coordenadora" /></SelectTrigger>
+                        <SelectContent>
+                          {equipesDisponiveis.map((e) => (
+                            <SelectItem key={e.id} value={e.id ?? ''}>{e.coordenadora_nome || e.coordenadora_id || 'Coordenadora'}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <p className="text-xs text-muted-foreground">A dona desta equipe é quem escolhe quem preenche a vaga.</p>
+                    </div>
+                  )}
                   <div className="flex flex-col gap-2">
-                    <Label htmlFor="escala-equipe">Equipe que monta esta escala</Label>
-                    <Select value={equipeEscolhida} onValueChange={setEquipeEscolhida}>
-                      <SelectTrigger id="escala-equipe" className="w-full"><SelectValue placeholder="Escolha a coordenadora" /></SelectTrigger>
-                      <SelectContent>
-                        {equipesDisponiveis.map((e) => (
-                          <SelectItem key={e.id} value={e.id ?? ''}>{e.coordenadora_nome || e.coordenadora_id || 'Coordenadora'}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <p className="text-xs text-muted-foreground">A dona desta equipe é quem escolhe quem preenche a vaga.</p>
+                    <Label htmlFor="escala-estimativa">Estimativa de participantes</Label>
+                    <Input id="escala-estimativa" type="number" min="0" step="1" value={novaEstimativa} onChange={(e) => setNovaEstimativa(e.target.value)} />
+                  </div>
+                  <Button type="button" disabled={enviando || novaEstimativa === ''} onClick={() => void criar()}>Criar escala</Button>
+                </div>
+                {candidatas.length > 0 && (
+                  <div className="flex flex-wrap items-end gap-3 border-t pt-4">
+                    {!copiandoAberto ? (
+                      <Button type="button" variant="outline" disabled={enviando} onClick={() => setCopiandoAberto(true)}>
+                        Copiar de outra sessão
+                      </Button>
+                    ) : (
+                      <>
+                        <div className="flex flex-col gap-2">
+                          <Label htmlFor="escala-origem">Copiar de</Label>
+                          <Select value={origemEscolhida} onValueChange={setOrigemEscolhida} disabled={copiando}>
+                            <SelectTrigger id="escala-origem" className="w-full"><SelectValue placeholder="Escolha a sessão" /></SelectTrigger>
+                            <SelectContent>
+                              {candidatas.map((c) => (
+                                <SelectItem key={c.escala_id ?? ''} value={c.escala_id!}>
+                                  {formatarData(c.inicio_previsto)} {formatarHora(c.inicio_previsto)} — {SITUACOES[c.situacao ?? ''] ?? c.situacao ?? ''}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <Button type="button" disabled={copiando || !origemEscolhida} onClick={() => void copiar()}>Copiar escala</Button>
+                        <Button type="button" variant="ghost" disabled={copiando} onClick={() => setCopiandoAberto(false)}>Cancelar</Button>
+                      </>
+                    )}
                   </div>
                 )}
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="escala-estimativa">Estimativa de participantes</Label>
-                  <Input id="escala-estimativa" type="number" min="0" step="1" value={novaEstimativa} onChange={(e) => setNovaEstimativa(e.target.value)} />
-                </div>
-                <Button type="button" disabled={enviando || novaEstimativa === ''} onClick={() => void criar()}>Criar escala</Button>
-              </div>
+              </>
             )}
             {escala && (
               <>
@@ -487,6 +656,16 @@ export function Escalas({
                     <Button type="button" variant="outline" disabled={enviando || novaEstimativa === ''} onClick={() => void salvarEstimativa()}>Salvar estimativa</Button>
                     {podeAprovar && escala.status === 'prevista' && (
                       <Button type="button" disabled={enviando} onClick={() => void aprovar()}>Aprovar</Button>
+                    )}
+                    {aceitaDesfazer(escala) && (
+                      <ConfirmarAcao
+                        titulo="Desfazer a escala?"
+                        descricao={impactosDoDesfazer(escala, trocasPendentesDaEscala)}
+                        rotuloConfirmar="Desfazer escala"
+                        onConfirmar={() => desfazer()}
+                      >
+                        <Button type="button" variant="destructive" disabled={enviando}>Desfazer escala</Button>
+                      </ConfirmarAcao>
                     )}
                   </div>
                 )}

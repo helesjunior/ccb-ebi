@@ -13,6 +13,8 @@ type EscalaMembro = components['schemas']['EscalaMembro']
 type ConflitoEscala = components['schemas']['ConflitoEscala']
 type MinhaEscala = components['schemas']['MinhaEscala']
 type TrocaEscala = components['schemas']['TrocaEscala']
+type PendenciasEscala = components['schemas']['PendenciasEscala']
+export type { PendenciasEscala }
 
 type MembroDaEquipe = components['schemas']['MembroEquipe']
 type Equipe = components['schemas']['Equipe']
@@ -258,6 +260,32 @@ export async function aprovarEscala(escalaId: string): Promise<{ data?: Escala; 
   return { data: data?.escala, error }
 }
 
+/** Desfaz a escala da sessão (só sessão prevista ou aberta). */
+export async function desfazerEscala(escalaId: string): Promise<{ error?: unknown }> {
+  const { error } = await api.DELETE('/schedules/{id}', {
+    params: { path: { id: escalaId } },
+    headers: cabecalhos(),
+  })
+  return { error }
+}
+
+/** Copia os membros elegíveis da escala de origem para a sessão de destino. */
+export async function copiarEscala(
+  escalaOrigemId: string,
+  sessaoId: string,
+): Promise<{
+  data?: Escala
+  ignorados?: { usuario_id: string; motivo: 'membro_inelegivel' }[]
+  error?: unknown
+}> {
+  const { data, error } = await api.POST('/schedules/{id}/copy', {
+    params: { path: { id: escalaOrigemId } },
+    headers: cabecalhos(),
+    body: { sessao_id: sessaoId },
+  })
+  return { data: data?.escala, ignorados: data?.ignorados, error }
+}
+
 /** Sugestão de presença da equipe: só as vagas informadas mudam. */
 export async function registrarPresencaEquipe(
   escalaId: string,
@@ -279,6 +307,17 @@ export async function minhasEscalas(
 ): Promise<{ data?: MinhaEscala[]; error?: unknown }> {
   const { data, error } = await api.GET('/me/schedules', {
     params: { query: { inicio, fim } },
+    headers: cabecalhos(),
+    signal,
+  })
+  return { data: data?.data, error }
+}
+
+/** Contadores de pendências de escala do Início (pessoais e, com contexto, de gestão). */
+export async function minhasPendenciasEscala(
+  signal?: AbortSignal,
+): Promise<{ data?: PendenciasEscala; error?: unknown }> {
+  const { data, error } = await api.GET('/me/schedule-pendencies', {
     headers: cabecalhos(),
     signal,
   })

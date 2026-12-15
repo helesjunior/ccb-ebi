@@ -10,7 +10,7 @@ Liga cada requisito funcional às regras, fluxos, critérios de aceite e épico.
 | RF-04 | RN-10, RN-12 | FL-01 | CA-16 | E05 | | |
 | RF-05 | RN-11 | — | CA-03 | E01 | | |
 | RF-06 | RN-02, RN-09 | — | CA-23 | E04 | | |
-| RF-07 | RN-09 | FL-04 | CA-12, CA-20 | E07 | | `EscalaGestaoTest`, `AprovacaoEscalaTest`, `ConfirmacaoEscalaTest`, `TrocaEscalaTest`, `ConflitoEscalaTest`, `PresencaEquipeTest`, `AvisoEquipeSessaoTest`, `CoberturaEscalaTest`, `CoordenadoraChefeMatrizTest`, `CoordenadoraChefeUnicidadeTest` |
+| RF-07 | RN-09 | FL-04 | CA-12, CA-20 | E07 | | `EscalaGestaoTest`, `AprovacaoEscalaTest`, `ConfirmacaoEscalaTest`, `TrocaEscalaTest`, `ConflitoEscalaTest`, `PresencaEquipeTest`, `AvisoEquipeSessaoTest`, `CoberturaEscalaTest`, `CoordenadoraChefeMatrizTest`, `CoordenadoraChefeUnicidadeTest`, `DesfazerEscalaTest`, `CopiarEscalaTest`, `PendenciasEscalaTest` |
 | RF-08 | RN-02, RN-03, RN-04, RN-10, RN-13 a RN-16 | FL-02 | CA-02, CA-05, CA-07, CA-13, CA-17, CA-19 | E04, E12 | | |
 | RF-09 | RN-10 | FL-05 | CA-11 | E10 | | |
 | RF-10 | RN-12 | FL-03 | CA-08 | E08 | | |
@@ -23,6 +23,8 @@ Liga cada requisito funcional às regras, fluxos, critérios de aceite e épico.
 | RNF-01 / [autenticação](../05-seguranca-e-privacidade/autenticacao.md) | — | — | CA-15 | E01 | | |
 
 Todo RF tem ao menos um critério de aceite desde a versão 2.5.
+
+> **Entrega 2.23 (dívidas da 2.22):** acrescenta a **RF-07** desfazer escala (`DELETE /schedules/{id}`, `DesfazerEscalaTest`), copiar escala (`POST /schedules/{id}/copy`, `CopiarEscalaTest`) e o cartão de pendências no Início (`GET /me/schedule-pendencies`, `PendenciasEscalaTest`), com os cenários de concorrência `DesfazerEscalaConcorrenciaTest` e `CopiarEscalaConcorrenciaTest`. Escopo e alternativas no [ADR-0035](../06-arquitetura/decisoes/ADR-0035-desfazer-escala-pendencias-e-copia.md).
 
 > **Entrega da Etapa 4, sub-etapa A1 (privacidade e auditoria):** cobre **RF-04 / CA-16** (termos versionados, `GET /privacy/terms` com o texto integral, consentimento com evidência de aceite e aceite obrigatório no cadastro) e **RF-16 / CA-13** (exercício de direitos com protocolo e trilha de auditoria consultável). As colunas "Histórias" e "Testes" só serão preenchidas quando o backlog for detalhado (entregável 1); escopo e dívidas da sub-etapa estão no [ADR-0030](../06-arquitetura/decisoes/ADR-0030-privacidade-e-auditoria.md).
 

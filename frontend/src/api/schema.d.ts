@@ -2608,7 +2608,38 @@ export interface paths {
         };
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Desfazer a escala
+         * @description Exige `escala.gerenciar` e a dona da escala, a `coordenadora_chefe` ou o `adm_igreja` do território (403 `nao_e_dona_da_escala`). Só com a sessão `prevista` ou `aberta` (409 `sessao_em_estado_invalido`). Apaga a escala inteira, na ordem: ofertas de vaga, trocas, vagas e membros; a sessão fica livre para uma escala nova. Registra `escala.desfeita` com as contagens antes de apagar. Responde 204 sem corpo.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Contexto de atuação no formato `papel=<codigo>;escopo=<tipo>:<id>` (RN-11). Obrigatório quando o usuário acumula vínculos; o servidor revalida contra os vínculos vigentes (nunca é aceito sem revalidação). */
+                    "X-Acting-Scope"?: components["parameters"]["XActingScope"];
+                    "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                };
+                path: {
+                    id: components["parameters"]["SessaoId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Escala desfeita */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Problem"];
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+            };
+        };
         options?: never;
         head?: never;
         /**
@@ -2650,6 +2681,60 @@ export interface paths {
                 422: components["responses"]["Problem"];
             };
         };
+        trace?: never;
+    };
+    "/schedules/{id}/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Copiar a escala para outra sessão do mesmo EBI
+         * @description `{id}` e a escala de origem. Exige `escala.gerenciar` e a dona da escala, a `coordenadora_chefe` ou o `adm_igreja` do território (403 `nao_e_dona_da_escala`); a origem pode estar em sessao de qualquer status. O destino precisa ser do mesmo EBI (422 `sessao_fora_do_ebi`), estar `prevista` ou `aberta` (409 `sessao_em_estado_invalido`) e nao ter escala (409 `escala_existente`). A escala nova nasce `prevista`, com a mesma equipe e estimativa, e so os membros ativos elegiveis na data do destino; quem nao passa vai em `ignorados` e nao derruba a copia. Nao copia aprovacao, confirmacoes, trocas, vagas nem presenca. Registra `escala.copiada`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Contexto de atuação no formato `papel=<codigo>;escopo=<tipo>:<id>` (RN-11). Obrigatório quando o usuário acumula vínculos; o servidor revalida contra os vínculos vigentes (nunca é aceito sem revalidação). */
+                    "X-Acting-Scope"?: components["parameters"]["XActingScope"];
+                    "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                };
+                path: {
+                    id: components["parameters"]["SessaoId"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CopiarEscalaInput"];
+                };
+            };
+            responses: {
+                /** @description Escala copiada */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CopiarEscalaResultado"];
+                    };
+                };
+                401: components["responses"]["Problem"];
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/schedules/{id}/approve": {
@@ -2987,6 +3072,51 @@ export interface paths {
                 };
                 401: components["responses"]["Problem"];
                 422: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/schedule-pendencies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pendencias das escalas do usuario
+         * @description Contadores calculados na hora para a janela de hoje ate hoje+30 (datas em `America/Sao_Paulo`). Nao exige Gate de operacao: o recorte e o vinculo do usuario autenticado. Os contadores de gestao (`escalas_a_aprovar`, `trocas_a_decidir`, `ofertas_a_escolher`, `sessoes_sem_escala`) so sao calculados com `X-Acting-Scope` de escopo `ebi` ou `igreja`; sem contexto, ou em `pais`/`global`, vem 0. Os pessoais (`confirmacoes_pendentes`, `vagas_abertas_para_mim`) nao dependem do contexto. Nao devolve nomes nem ids.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Contexto de atuação no formato `papel=<codigo>;escopo=<tipo>:<id>` (RN-11). Obrigatório quando o usuário acumula vínculos; o servidor revalida contra os vínculos vigentes (nunca é aceito sem revalidação). */
+                    "X-Acting-Scope"?: components["parameters"]["XActingScope"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Pendencias do usuario */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["PendenciasEscala"];
+                        };
+                    };
+                };
+                401: components["responses"]["Problem"];
             };
         };
         put?: never;
@@ -4002,62 +4132,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/sessions/{id}/contingency-attendance": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Lançar presença de lista em papel
-         * @description Registro contingencial de presença em papel, com motivo obrigatório. Escrita idempotente (`Idempotency-Key`).
-         */
-        post: {
-            parameters: {
-                query?: never;
-                header?: {
-                    /** @description Contexto de atuação no formato `papel=<codigo>;escopo=<tipo>:<id>` (RN-11). Obrigatório quando o usuário acumula vínculos; o servidor revalida contra os vínculos vigentes (nunca é aceito sem revalidação). */
-                    "X-Acting-Scope"?: components["parameters"]["XActingScope"];
-                    "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-                };
-                path: {
-                    id: components["parameters"]["SessaoId"];
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["PresencaContingenciaInput"];
-                };
-            };
-            responses: {
-                /** @description Presença contingencial registrada */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            presenca: components["schemas"]["Presenca"];
-                        };
-                    };
-                };
-                401: components["responses"]["Problem"];
-                403: components["responses"]["Problem"];
-                404: components["responses"]["Problem"];
-                409: components["responses"]["Problem"];
-                422: components["responses"]["Problem"];
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/sessions/{id}/contingency-attendance/batch": {
         parameters: {
             query?: never;
@@ -4069,7 +4143,7 @@ export interface paths {
         put?: never;
         /**
          * Lançar a lista em papel de uma vez (CA6, CA7)
-         * @description Até 100 participantes distintos com um único motivo. Cada linha roda como a contingência individual, na própria transação, e falha sozinha (`inelegivel`, `not_found` para inexistente ou mesclado, `sessao_em_estado_invalido` se a sessão mudar no meio). Sessão não `encerrada` responde 409 e não grava nada. Exige `sessao.gerenciar`. Escrita idempotente (`Idempotency-Key`).
+         * @description Até 100 participantes distintos com um único motivo, em sessão `encerrada`. Cada linha é avaliada e gravada isoladamente, na própria transação: participante inelegível (`inelegivel`), inexistente ou mesclado (`not_found`) e sessão que deixe de estar `encerrada` no meio (`sessao_em_estado_invalido`) falham só naquela linha. Presença válida já existente não é duplicada: volta como `ja_existia`, com a presença original. Cada linha criada grava um evento `presenca.contingencia` com o motivo. Sessão não `encerrada` responde 409 e não grava nada. Exige `sessao.gerenciar`. Escrita idempotente (`Idempotency-Key`).
          */
         post: {
             parameters: {
@@ -5999,6 +6073,31 @@ export interface components {
         EscalaEnvelope: {
             escala?: components["schemas"]["Escala"];
         };
+        CopiarEscalaInput: {
+            /** @description ULID da sessao de destino, do mesmo EBI da escala de origem. */
+            sessao_id: string;
+        };
+        CopiarEscalaResultado: {
+            escala?: components["schemas"]["Escala"];
+            /** @description Membros ativos da origem que nao sao elegiveis na data da sessao de destino. O `motivo` e o codigo do problema, nunca texto livre. */
+            ignorados?: {
+                usuario_id: string;
+                /** @enum {string} */
+                motivo: "membro_inelegivel";
+            }[];
+        };
+        PendenciasEscala: {
+            /** Format: date */
+            inicio: string;
+            /** Format: date */
+            fim: string;
+            escalas_a_aprovar: number;
+            trocas_a_decidir: number;
+            ofertas_a_escolher: number;
+            sessoes_sem_escala: number;
+            confirmacoes_pendentes: number;
+            vagas_abertas_para_mim: number;
+        };
         PresencaEquipeInput: {
             membros: {
                 /** @description Id da vaga (`EscalaMembro`). */
@@ -6014,6 +6113,7 @@ export interface components {
             fim_previsto?: string;
             sessao_status?: string;
             escala_id?: string | null;
+            equipe_id?: string | null;
             /** @enum {string} */
             situacao?: "sem_escala" | "cancelada" | "abaixo_do_minimo" | "aguardando_aprovacao" | "aprovada";
             confirmados?: number;
@@ -6312,10 +6412,6 @@ export interface components {
             erro?: string;
             motivo_bloqueio?: string | null;
             presenca?: components["schemas"]["Presenca"];
-        };
-        PresencaContingenciaInput: {
-            participante_id: string;
-            motivo: string;
         };
         EstornoInput: {
             motivo: string;

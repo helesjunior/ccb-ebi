@@ -77,7 +77,11 @@ class RegistradorPresenca implements RegistrarPresenca
         return $this->resultado($presenca, true, $simultanea ? 'presenca_simultanea' : null);
     }
 
-    public function registrarContingencia(string $sessaoId, string $participanteId, string $motivo, string $usuarioId): ResultadoPresenca
+    /**
+     * Uma linha do lote em papel: mesma validacao de estado, elegibilidade e
+     * replay da presenca valida. So o lote a chama.
+     */
+    private function registrarContingencia(string $sessaoId, string $participanteId, string $motivo, string $usuarioId): ResultadoPresenca
     {
         $sessao = $this->sessoes->detalhe($sessaoId) ?? throw new ProblemException('not_found', 'Recurso não encontrado', 404);
         if ($sessao->status !== Sessao::STATUS_ENCERRADA) {

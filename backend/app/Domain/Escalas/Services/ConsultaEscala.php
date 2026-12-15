@@ -332,6 +332,7 @@ class ConsultaEscala implements ConsultarEscala
                 'fim_previsto' => $sessao->fimPrevisto,
                 'sessao_status' => $sessao->status,
                 'escala_id' => $escala === null ? null : (string) $escala->id,
+                'equipe_id' => $escala === null ? null : (string) $escala->equipe_id,
                 'situacao' => $escala === null ? self::SITUACAO_SEM_ESCALA : $this->situacao($escala, $intervalo),
                 'confirmados' => $escala === null ? 0 : $this->confirmados($escala, $intervalo),
                 'membros' => $escala === null ? 0 : $escala->membros->filter(fn (EscalaMembro $m): bool => $m->status !== EscalaMembro::STATUS_SUBSTITUIDO)->count(),

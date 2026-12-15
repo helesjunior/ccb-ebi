@@ -33,8 +33,9 @@ em [Escalas](Escalas): a chefe aprova a escala e decide as trocas.
 Cartões de atalho, na ordem em que as pessoas costumam trabalhar. O rodapé da lateral mostra a
 conta e o contexto de atuação.
 
-Para a coordenação, o bloco **Fazem 12 anos nos próximos 30 dias**; veja
-[Exceção inclusiva](Excecao-inclusiva).
+O cartão **Pendências de escalas** mostra o que espera por você nos próximos 30 dias e leva direto
+à tela de cada pendência; veja [Escalas](Escalas). Para a coordenação, o bloco **Fazem 12 anos nos
+próximos 30 dias** avisa quem vai precisar de exceção; veja [Exceção inclusiva](Excecao-inclusiva).
 
 ![Início](images/02-inicio-chefe.png)
 

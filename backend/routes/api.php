@@ -246,6 +246,10 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
                 ->name('schedules.store');
             Route::patch('schedules/{id}', [EscalaController::class, 'update'])
                 ->name('schedules.update');
+            Route::delete('schedules/{id}', [EscalaController::class, 'destroy'])
+                ->name('schedules.destroy');
+            Route::post('schedules/{id}/copy', [EscalaController::class, 'copy'])
+                ->name('schedules.copy');
             Route::post('schedules/{id}/members', [EscalaMembroController::class, 'store'])
                 ->name('schedules.members.store');
             Route::patch('schedule-members/{id}', [EscalaMembroController::class, 'update'])
@@ -279,8 +283,11 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
                 ->name('schedule-vacancy-offers.destroy');
         });
 
-        // "Minhas escalas" (E07): as vagas da propria pessoa no periodo.
+        // "Minhas escalas" (E07): as vagas da propria pessoa no periodo e os
+        // contadores de pendencias do painel inicial.
         Route::get('me/schedules', [MinhasEscalasController::class, 'index'])->name('me.schedules');
+        Route::get('me/schedule-pendencies', [MinhasEscalasController::class, 'pendencias'])
+            ->name('me.schedule-pendencies');
 
         // Trocas de vaga (E07, RF-07): o membro pede e cancela; a lista e a
         // decisao passam por `troca.decidir` (matriz + territorio).
@@ -317,8 +324,6 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
             ->name('sessions.attendance.index');
         Route::post('sessions/{id}/attendance', [PresencaController::class, 'store'])
             ->middleware(IdempotenciaMiddleware::class)->name('sessions.attendance.store');
-        Route::post('sessions/{id}/contingency-attendance', [PresencaController::class, 'contingencia'])
-            ->middleware(IdempotenciaMiddleware::class)->name('sessions.attendance.contingency');
         Route::post('sessions/{id}/contingency-attendance/batch', [PresencaController::class, 'contingenciaLote'])
             ->middleware(IdempotenciaMiddleware::class)->name('sessions.attendance.contingency.batch');
         Route::post('attendance/{id}/reversal', [PresencaController::class, 'estornar'])

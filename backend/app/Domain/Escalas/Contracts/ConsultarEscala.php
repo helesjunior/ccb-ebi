@@ -22,7 +22,7 @@ interface ConsultarEscala
     /**
      * Sessoes do periodo com a escala, quando houver.
      *
-     * @return array<int, array{sessao_id: string, inicio_previsto: string, fim_previsto: string, sessao_status: string, escala_id: ?string, situacao: string, confirmados: int, membros: int}>
+     * @return array<int, array{sessao_id: string, inicio_previsto: string, fim_previsto: string, sessao_status: string, escala_id: ?string, equipe_id: ?string, situacao: string, confirmados: int, membros: int}>
      */
     public function listarDoEbi(string $ebiId, string $inicio, string $fim): array;
 
