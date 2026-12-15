@@ -93,7 +93,7 @@ Os passos 0 a 11 foram implementados. O passo 12 foi executado de forma **direci
    - `GerenciadorEscala::criar`: a detecção de `escala_existente` passou a olhar só as constraints da escala. O insert de auditoria carrega `sessao_id` no metadata e o trecho anterior classificava esse caso como conflito de escala (409 falso).
 5. **Anotação de tipo em `ConsultaPendenciasEscala`.** `igreja_id` vem do join com `escala`; o PHPStan nível 8 não enxerga a coluna no model. Resolvido com array shape `SolicitacaoTrocaEscala&object{...}`, sem mudança de comportamento.
 6. **Índice de ADRs.** O ADR-0034 não estava listado em `docs/06-arquitetura/decisoes/README.md`; incluí junto com o ADR-0035.
-7. **Rota de cópia sem `Idempotency-Key`.** Segue o padrão de `POST /sessions/{id}/schedules` (que também não usa o middleware). Repetir a chamada cria outra escala; registrado como observação, não como bloqueio.
+7. **Idempotência.** As rotas de cópia e de desfazer usam `IdempotenciaMiddleware`; repetir a chamada com a mesma `Idempotency-Key` devolve a mesma resposta (coberto pelo CP16). Nota corrigida após o super-testador.
 
 ## Variáveis de ambiente, migrações e passos manuais
 
