@@ -1,31 +1,18 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { ScrollTextIcon } from 'lucide-react'
+import { CalendarIcon, ScrollTextIcon, SlidersHorizontalIcon, TagIcon, UserIcon } from 'lucide-react'
 
 import { api } from '../api/client'
 import { lerErro } from '../api/erro'
-import { EstadoTabela } from '../components/EstadoTabela'
+import { FormField } from '../components/FormField'
+import { PageHeader } from '../components/PageHeader'
+import { SectionCard } from '../components/SectionCard'
+import { TabelaResponsiva, type ColunaTabela } from '../components/TabelaResponsiva'
 import { formatarDataHora } from '@/lib/formatos'
 import { cabecalhos } from '../api/sessao'
 import type { components } from '../api/schema'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
 
 type EventoAuditoria = components['schemas']['EventoAuditoria']
 
@@ -53,6 +40,8 @@ export function Auditoria() {
   const [erro, setErro] = useState<string | null>(null)
   const [semPermissao, setSemPermissao] = useState(false)
   const [carregando, setCarregando] = useState(true)
+  // No celular os filtros começam recolhidos; a partir de `sm` ficam sempre à vista.
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false)
 
   /** Monta a query omitindo filtros vazios e o cursor quando ausente. */
   const carregar = useCallback(async (base: Filtros, proximo: string | null, acumular: boolean) => {
@@ -104,7 +93,11 @@ export function Auditoria() {
 
   if (semPermissao) {
     return (
-      <section className="mx-auto flex max-w-4xl flex-col gap-6">
+      <section className="mx-auto flex w-full max-w-5xl flex-col gap-6">
+        <PageHeader
+          preTitulo="Administração"
+          descricao="Trilha append-only de eventos do sistema, do mais recente para o mais antigo."
+        />
         <Alert variant="destructive" role="alert" data-testid="auditoria-sem-permissao">
           <AlertDescription>
             Você não tem permissão para consultar a trilha de auditoria.
@@ -114,57 +107,95 @@ export function Auditoria() {
     )
   }
 
+  const colunas: ColunaTabela<EventoAuditoria>[] = [
+    {
+      chave: 'data',
+      rotulo: 'Data',
+      principal: true,
+      conteudo: (ev) => formatarDataHora(ev.ocorrido_em),
+    },
+    {
+      chave: 'acao',
+      rotulo: 'Ação',
+      conteudo: (ev) => <span className="font-medium">{ev.acao}</span>,
+    },
+    { chave: 'recurso', rotulo: 'Recurso', conteudo: (ev) => ev.recurso },
+    {
+      chave: 'sequencia',
+      rotulo: 'Seq.',
+      conteudo: (ev) => (
+        <span className="text-muted-foreground tabular-nums">#{ev.sequencia}</span>
+      ),
+    },
+    {
+      chave: 'origem',
+      rotulo: 'Origem',
+      conteudo: (ev) => <span className="text-muted-foreground">{ev.origem}</span>,
+    },
+  ]
+
   return (
-    <section className="mx-auto flex max-w-4xl flex-col gap-6">
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <ScrollTextIcon className="size-5" aria-hidden="true" />
-            Auditoria
-          </CardTitle>
-          <CardDescription>Trilha append-only de eventos do sistema.</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          {erro && (
-            <Alert variant="destructive" role="alert">
-              <AlertDescription>{erro}</AlertDescription>
-            </Alert>
-          )}
-          <form onSubmit={filtrar} noValidate className="grid gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="auditoria-recurso">Recurso</Label>
+    <section className="mx-auto flex w-full max-w-5xl flex-col gap-6">
+      <PageHeader
+        preTitulo="Administração"
+        descricao="Trilha append-only de eventos do sistema, do mais recente para o mais antigo."
+      />
+
+      <SectionCard
+        titulo="Eventos"
+        descricao="Consulte por recurso, ator e período. A lista carrega em páginas."
+        icone={ScrollTextIcon}
+        tom="admin"
+      >
+        <div className="flex flex-col gap-4">
+          <Button
+            type="button"
+            variant="outline"
+            className="self-start sm:hidden"
+            aria-expanded={filtrosAbertos}
+            aria-controls="auditoria-filtros"
+            onClick={() => setFiltrosAbertos((aberto) => !aberto)}
+          >
+            <SlidersHorizontalIcon className="size-4" aria-hidden="true" />
+            {filtrosAbertos ? 'Ocultar filtros' : 'Filtros'}
+          </Button>
+
+          <form
+            id="auditoria-filtros"
+            onSubmit={filtrar}
+            noValidate
+            className={
+              filtrosAbertos
+                ? 'grid gap-4 sm:grid-cols-2'
+                : 'hidden gap-4 sm:grid sm:grid-cols-2'
+            }
+          >
+            <FormField rotulo="Recurso" id="auditoria-recurso" icone={TagIcon}>
               <Input
-                id="auditoria-recurso"
                 value={filtros.recurso}
                 onChange={(e) => setFiltros({ ...filtros, recurso: e.target.value })}
               />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="auditoria-ator">Ator</Label>
+            </FormField>
+            <FormField rotulo="Ator" id="auditoria-ator" icone={UserIcon}>
               <Input
-                id="auditoria-ator"
                 value={filtros.ator_id}
                 onChange={(e) => setFiltros({ ...filtros, ator_id: e.target.value })}
               />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="auditoria-de">De</Label>
+            </FormField>
+            <FormField rotulo="De" id="auditoria-de" icone={CalendarIcon}>
               <Input
-                id="auditoria-de"
                 type="datetime-local"
                 value={filtros.de}
                 onChange={(e) => setFiltros({ ...filtros, de: e.target.value })}
               />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="auditoria-ate">Até</Label>
+            </FormField>
+            <FormField rotulo="Até" id="auditoria-ate" icone={CalendarIcon}>
               <Input
-                id="auditoria-ate"
                 type="datetime-local"
                 value={filtros.ate}
                 onChange={(e) => setFiltros({ ...filtros, ate: e.target.value })}
               />
-            </div>
+            </FormField>
             <div className="flex flex-wrap gap-2 sm:col-span-2">
               <Button type="submit" disabled={carregando}>
                 Filtrar
@@ -184,36 +215,19 @@ export function Auditoria() {
             </div>
           </form>
 
-          <Table data-testid="eventos-auditoria">
-            <TableHeader>
-              <TableRow>
-                <TableHead className="hidden sm:table-cell">Seq.</TableHead>
-                <TableHead>Data</TableHead>
-                <TableHead>Ação</TableHead>
-                <TableHead>Recurso</TableHead>
-                <TableHead className="hidden md:table-cell">Origem</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              <EstadoTabela
-                colunas={5}
-                carregando={carregando && eventos.length === 0}
-                vazio={eventos.length === 0}
-                mensagemVazio="Nenhum evento encontrado com esses filtros."
-              />
-              {eventos.map((ev) => (
-                <TableRow key={ev.id}>
-                  <TableCell className="hidden text-muted-foreground sm:table-cell">
-                    #{ev.sequencia}
-                  </TableCell>
-                  <TableCell>{formatarDataHora(ev.ocorrido_em)}</TableCell>
-                  <TableCell className="font-medium">{ev.acao}</TableCell>
-                  <TableCell>{ev.recurso}</TableCell>
-                  <TableCell className="hidden md:table-cell">{ev.origem}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          {erro && (
+            <Alert variant="destructive" role="alert">
+              <AlertDescription>{erro}</AlertDescription>
+            </Alert>
+          )}
+
+          <TabelaResponsiva
+            colunas={colunas}
+            itens={eventos}
+            carregando={carregando && eventos.length === 0}
+            mensagemVazio="Nenhum evento encontrado com esses filtros."
+            testid="eventos-auditoria"
+          />
 
           {cursor && (
             <Button
@@ -226,8 +240,8 @@ export function Auditoria() {
               {carregando ? 'Carregando…' : 'Carregar mais'}
             </Button>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </SectionCard>
     </section>
   )
 }

@@ -1,20 +1,15 @@
 import { useState, type FormEvent } from 'react'
+import { MailIcon, UserIcon } from 'lucide-react'
 
 import { api } from '@/api/client'
 import { lerErro } from '@/api/erro'
 import { cabecalhos, type Usuario } from '@/api/sessao'
+import { FormField } from '@/components/FormField'
+import { RodapeAcoes } from '@/components/RodapeAcoes'
+import { SectionCard } from '@/components/SectionCard'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { toast } from 'sonner'
 
 interface DadosFormProps {
@@ -66,60 +61,48 @@ export function DadosForm({ usuario, onAtualizado }: DadosFormProps) {
   const alterado = nome !== (usuario.nome ?? '') || email !== (usuario.email ?? '')
 
   return (
-    <Card>
-      <form onSubmit={submeter} noValidate>
-        <CardHeader>
-          <CardTitle>Dados</CardTitle>
-          <CardDescription>Seu nome e e-mail de acesso.</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="perfil-nome">Nome</Label>
-            <Input
-              id="perfil-nome"
-              value={nome}
-              onChange={(e) => setNome(e.target.value)}
-              autoComplete="name"
-              required
-            />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="perfil-email">E-mail</Label>
-            <Input
-              id="perfil-email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              autoComplete="email"
-              aria-invalid={erroEmail ? true : undefined}
-              aria-describedby={erroEmail ? 'perfil-email-erro' : undefined}
-              required
-            />
-            {erroEmail && (
-              <p id="perfil-email-erro" role="alert" className="text-sm text-destructive">
-                {erroEmail}
-              </p>
-            )}
-          </div>
-          {avisoVerificacao && (
-            <Alert>
-              <AlertDescription>
-                Seu e-mail foi alterado. A verificação do novo endereço está pendente.
-              </AlertDescription>
-            </Alert>
-          )}
-          {erroGeral && (
-            <Alert variant="destructive">
-              <AlertDescription>{erroGeral}</AlertDescription>
-            </Alert>
-          )}
-        </CardContent>
-        <CardFooter>
+    <SectionCard
+      titulo="Dados"
+      descricao="Seu nome e e-mail de acesso."
+      icone={UserIcon}
+      tom="conta"
+    >
+      <form onSubmit={submeter} noValidate className="flex flex-col gap-4">
+        <FormField rotulo="Nome" id="perfil-nome" obrigatorio icone={UserIcon}>
+          <Input
+            value={nome}
+            onChange={(e) => setNome(e.target.value)}
+            autoComplete="name"
+            required
+          />
+        </FormField>
+        <FormField rotulo="E-mail" id="perfil-email" obrigatorio icone={MailIcon} erro={erroEmail}>
+          <Input
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            autoComplete="email"
+            required
+          />
+        </FormField>
+        {avisoVerificacao && (
+          <Alert role="status">
+            <AlertDescription>
+              Seu e-mail foi alterado. A verificação do novo endereço está pendente.
+            </AlertDescription>
+          </Alert>
+        )}
+        {erroGeral && (
+          <Alert variant="destructive" role="alert">
+            <AlertDescription>{erroGeral}</AlertDescription>
+          </Alert>
+        )}
+        <RodapeAcoes carregando={enviando}>
           <Button type="submit" disabled={enviando || !alterado}>
-            Salvar
+            {enviando ? 'Salvando…' : 'Salvar'}
           </Button>
-        </CardFooter>
+        </RodapeAcoes>
       </form>
-    </Card>
+    </SectionCard>
   )
 }

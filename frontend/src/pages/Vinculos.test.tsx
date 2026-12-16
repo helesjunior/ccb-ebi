@@ -76,7 +76,8 @@ describe('aba Pedir vinculo', () => {
     await user.type(screen.getByLabelText(/Seu nome/), 'Marta')
     await user.type(screen.getByLabelText(/Relação com a criança/), 'mae')
     await waitFor(() => expect(screen.getAllByRole('option', { hidden: true }).length).toBeGreaterThan(0))
-    fireEvent.change(document.querySelector('select')!, { target: { value: 'e1' } })
+    await user.click(screen.getByRole('combobox', { name: 'EBI' }))
+    await user.click(await screen.findByRole('option', { name: /EBI Centro/ }))
     await user.click(screen.getByRole('button', { name: 'Enviar pedido' }))
     await screen.findByTestId('pedido-enviado')
 
@@ -106,7 +107,9 @@ describe('aprovacao assumindo vinculo sem conta', () => {
   async function aprovar() {
     const user = userEvent.setup()
     render(<Vinculos escopos={[coordenadora]} usuarioId="u-coord" />)
-    await user.click(await screen.findByRole('button', { name: 'Aprovar' }))
+    // As ações da linha vão para o menu (3+ ações): abre pelo gatilho da linha.
+    await user.click(await screen.findByRole('button', { name: 'Ações de Ana' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Aprovar' }))
     return user
   }
 

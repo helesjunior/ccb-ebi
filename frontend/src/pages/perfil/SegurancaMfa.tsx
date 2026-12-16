@@ -1,30 +1,17 @@
 import { useState } from 'react'
-import { ShieldCheckIcon, ShieldPlusIcon } from 'lucide-react'
+import { KeyRoundIcon, ShieldCheckIcon, ShieldPlusIcon } from 'lucide-react'
 
 import { api } from '@/api/client'
 import { lerErro } from '@/api/erro'
 import { cabecalhos, type Usuario } from '@/api/sessao'
+import { ConfirmarAcao } from '@/components/ConfirmarAcao'
+import { FormField } from '@/components/FormField'
+import { RodapeAcoes } from '@/components/RodapeAcoes'
+import { SectionCard } from '@/components/SectionCard'
+import { StatusBadge } from '@/components/StatusBadge'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { toast } from 'sonner'
 
 interface SegurancaMfaProps {
@@ -48,7 +35,6 @@ export function SegurancaMfa({ usuario, onAtualizado }: SegurancaMfaProps) {
   const [codigos, setCodigos] = useState<string[]>([])
   const [erro, setErro] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
-  const [confirmarRenovacao, setConfirmarRenovacao] = useState(false)
 
   const ativo = usuario.mfa_ativo === true
 
@@ -103,7 +89,6 @@ export function SegurancaMfa({ usuario, onAtualizado }: SegurancaMfaProps) {
   }
 
   function renovar() {
-    setConfirmarRenovacao(false)
     reiniciar()
     void inscrever()
   }
@@ -122,21 +107,20 @@ export function SegurancaMfa({ usuario, onAtualizado }: SegurancaMfaProps) {
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
+    <SectionCard
+      titulo={
+        <span className="flex flex-wrap items-center gap-2">
           Segurança
-          {ativo ? (
-            <Badge variant="secondary">Ativo</Badge>
-          ) : (
-            <Badge variant="outline">Inativo</Badge>
-          )}
-        </CardTitle>
-        <CardDescription>
-          Autenticação em duas etapas por aplicativo autenticador (TOTP).
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
+          <StatusBadge estado={ativo ? 'ativo' : 'inativo'}>
+            {ativo ? 'Ativo' : 'Inativo'}
+          </StatusBadge>
+        </span>
+      }
+      descricao="Autenticação em duas etapas por aplicativo autenticador (TOTP)."
+      icone={ShieldCheckIcon}
+      tom="conta"
+    >
+      <div className="flex flex-col gap-4">
         {!inscricao && (
           <p className="text-sm text-muted-foreground">
             {ativo
@@ -151,39 +135,45 @@ export function SegurancaMfa({ usuario, onAtualizado }: SegurancaMfaProps) {
               Adicione o segredo ao seu aplicativo autenticador e informe o código gerado.
             </p>
             <p className="text-sm">
-              Segredo: <code data-testid="totp-segredo">{inscricao.segredo}</code>
+              Segredo:{' '}
+              <code data-testid="totp-segredo" className="font-mono break-all">
+                {inscricao.segredo}
+              </code>
             </p>
             <p className="truncate text-sm text-muted-foreground">
               URI: <code>{inscricao.uri}</code>
             </p>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="codigo-mfa">Código do aplicativo</Label>
+            <FormField
+              rotulo="Código do aplicativo"
+              id="codigo-mfa"
+              ajuda="Seis dígitos gerados pelo aplicativo autenticador."
+              icone={KeyRoundIcon}
+            >
               <Input
-                id="codigo-mfa"
                 inputMode="numeric"
                 value={codigo}
                 onChange={(e) => setCodigo(e.target.value)}
                 autoComplete="one-time-code"
               />
-            </div>
-            <div className="flex gap-2">
-              <Button type="button" onClick={confirmar} disabled={enviando || !codigo}>
-                Confirmar
-              </Button>
+            </FormField>
+            <RodapeAcoes carregando={enviando}>
               <Button type="button" variant="ghost" onClick={cancelar} disabled={enviando}>
                 Cancelar
               </Button>
-            </div>
+              <Button type="button" onClick={confirmar} disabled={enviando || !codigo}>
+                {enviando ? 'Confirmando…' : 'Confirmar'}
+              </Button>
+            </RodapeAcoes>
           </div>
         )}
 
         {codigos.length > 0 && (
-          <Alert>
+          <Alert role="status">
             <AlertDescription>
               <p className="mb-2 font-medium">
                 Guarde os códigos de recuperação: eles serão exibidos apenas uma vez.
               </p>
-              <ul data-testid="recovery-codes" className="grid grid-cols-2 gap-1">
+              <ul data-testid="recovery-codes" className="grid grid-cols-2 gap-1 font-mono">
                 {codigos.map((c) => (
                   <li key={c}>
                     <code>{c}</code>
@@ -195,45 +185,34 @@ export function SegurancaMfa({ usuario, onAtualizado }: SegurancaMfaProps) {
         )}
 
         {erro && (
-          <Alert variant="destructive">
+          <Alert variant="destructive" role="alert">
             <AlertDescription>{erro}</AlertDescription>
           </Alert>
         )}
-      </CardContent>
-      <CardFooter className="flex gap-2">
-        {!inscricao &&
-          (ativo ? (
-            <Button type="button" variant="outline" onClick={() => setConfirmarRenovacao(true)}>
-              <ShieldPlusIcon className="size-4" aria-hidden="true" />
-              Renovar MFA
-            </Button>
-          ) : (
-            <Button type="button" onClick={inscrever} disabled={enviando}>
-              <ShieldCheckIcon className="size-4" aria-hidden="true" />
-              Habilitar MFA
-            </Button>
-          ))}
-      </CardFooter>
 
-      <Dialog open={confirmarRenovacao} onOpenChange={setConfirmarRenovacao}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Renovar MFA?</DialogTitle>
-            <DialogDescription>
-              Isto invalida seu aplicativo atual e os códigos de recuperação antigos. Você
-              precisará configurar o autenticador novamente. Continuar?
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => setConfirmarRenovacao(false)}>
-              Cancelar
-            </Button>
-            <Button type="button" variant="destructive" onClick={renovar}>
-              Renovar
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </Card>
+        {!inscricao && (
+          <div className="flex flex-wrap gap-2">
+            {ativo ? (
+              <ConfirmarAcao
+                titulo="Renovar MFA?"
+                descricao="Isto invalida seu aplicativo atual e os códigos de recuperação antigos. Você precisará configurar o autenticador novamente. Continuar?"
+                rotuloConfirmar="Renovar"
+                onConfirmar={renovar}
+              >
+                <Button type="button" variant="outline">
+                  <ShieldPlusIcon className="size-4" aria-hidden="true" />
+                  Renovar MFA
+                </Button>
+              </ConfirmarAcao>
+            ) : (
+              <Button type="button" onClick={inscrever} disabled={enviando}>
+                <ShieldCheckIcon className="size-4" aria-hidden="true" />
+                {enviando ? 'Iniciando…' : 'Habilitar MFA'}
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+    </SectionCard>
   )
 }

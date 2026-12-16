@@ -141,6 +141,19 @@ export function primeiroNome(nome?: string | null): string {
   return (nome ?? '').trim().split(/\s+/)[0] ?? ''
 }
 
+/**
+ * Iniciais para avatar: primeira letra do primeiro e do último nome. Nome vazio
+ * (ou só espaços) cai em `?`, para a célula nunca ficar sem conteúdo. Só entram
+ * palavras que começam com letra: "Coordenadora EBI (fictícia)" → "CE", não "C(".
+ */
+export function iniciaisDe(nome: string): string {
+  const partes = nome.trim().split(/\s+/).filter((parte) => /^\p{L}/u.test(parte))
+  if (partes.length === 0) return '?'
+  const primeira = partes[0]?.[0] ?? ''
+  const ultima = partes.length > 1 ? (partes[partes.length - 1]?.[0] ?? '') : ''
+  return `${primeira}${ultima}`.toUpperCase() || '?'
+}
+
 const STATUS_VAGA: Record<string, string> = {
   aberta: 'Aberta',
   preenchida: 'Preenchida',

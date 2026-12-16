@@ -1,4 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import {
+  ArrowLeftIcon,
+  CheckIcon,
+  CircleCheckIcon,
+  ClipboardCheckIcon,
+  ClipboardListIcon,
+  SearchIcon,
+  TagIcon,
+  TriangleAlertIcon,
+  UsersIcon,
+  XIcon,
+} from 'lucide-react'
 import { toast } from 'sonner'
 
 import { api } from '../api/client'
@@ -6,20 +18,23 @@ import { lerErro } from '../api/erro'
 import { cabecalhos } from '../api/sessao'
 import type { components } from '../api/schema'
 import { obterEscala, registrarPresencaEquipe } from '../api/escalas'
-import { EstadoTabela } from '../components/EstadoTabela'
+import { CelulaPessoa } from '@/components/CelulaPessoa'
+import { EmptyState } from '@/components/EmptyState'
+import { FormField } from '@/components/FormField'
+import { IlustracaoSemResultados } from '@/components/ilustracoes'
+import { LoadingState } from '@/components/LoadingState'
+import { PageHeader } from '@/components/PageHeader'
+import { SectionCard } from '@/components/SectionCard'
+import { StatusBadge } from '@/components/StatusBadge'
 import { Sugestoes } from '../components/Sugestoes'
+import { TabelaResponsiva, type ColunaTabela } from '@/components/TabelaResponsiva'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from '@/components/ui/table'
 import {
   formatarDataHora, formatarHora, rotuloSituacaoMembro, rotuloStatus, SUGESTOES_FINALIDADE,
 } from '@/lib/formatos'
@@ -237,6 +252,83 @@ export function Presenca({ sessaoId, onVoltar, papeis }: {
     sessao?.status === 'encerrada' && podeGerenciar && escala?.status === 'aprovada' && vagasDaEquipe.length > 0
   const pendenteEquipe = escala?.presenca_equipe_pendente === true
 
+  const colunasPresentes: ColunaTabela<Registro>[] = [
+    {
+      chave: 'hora',
+      rotulo: 'Hora',
+      conteudo: (p) => (
+        <span className={p.status === 'estornada' ? 'line-through' : undefined}>
+          {formatarHora(p.registrado_em, sessao?.timezone)}
+        </span>
+      ),
+    },
+    {
+      chave: 'nome',
+      rotulo: 'Nome',
+      principal: true,
+      conteudo: (p) => (
+        <CelulaPessoa
+          nome={p.participante?.nome ?? '—'}
+          detalhe={p.participante?.matricula}
+          className={p.status === 'estornada' ? 'line-through' : undefined}
+        />
+      ),
+    },
+    {
+      chave: 'registro',
+      rotulo: 'Registro',
+      conteudo: (p) => (
+        <span className="flex flex-col items-start gap-1">
+          {p.origem === 'contingencia' && <Badge variant="outline">contingência</Badge>}
+          {p.status === 'estornada' && (
+            <span className="text-sm text-muted-foreground">Estornada: {p.motivo_estorno}</span>
+          )}
+        </span>
+      ),
+    },
+  ]
+  if (podeGerenciar && sessao?.status !== 'cancelada') {
+    colunasPresentes.push({
+      chave: 'acoes',
+      rotulo: 'Ações',
+      acao: true,
+      conteudo: (p) => p.status === 'valida' && p.id ? (
+        <Button type="button" variant="outline" size="sm" disabled={enviando} onClick={() => {
+          setErro(null)
+          setMotivoEstorno('')
+          setEstorno(p)
+        }}>Estornar</Button>
+      ) : null,
+    })
+  }
+
+  const colunasEquipe: ColunaTabela<(typeof vagasDaEquipe)[number]>[] = [
+    {
+      chave: 'pessoa',
+      rotulo: 'Pessoa',
+      principal: true,
+      conteudo: (m) => <CelulaPessoa nome={m.nome ?? '—'} />,
+    },
+    { chave: 'funcao', rotulo: 'Função', conteudo: (m) => m.funcao === 'coordenadora' ? 'Coordenação' : 'Auxiliar' },
+    { chave: 'confirmou', rotulo: 'Confirmou', conteudo: (m) => rotuloSituacaoMembro(m.status) },
+    {
+      chave: 'esteve',
+      rotulo: 'Esteve',
+      conteudo: (m) => (
+        <label className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center scroll-mb-32">
+          <input
+            type="checkbox"
+            className="size-5 accent-primary"
+            aria-label={`Esteve: ${m.nome ?? 'membro da equipe'}`}
+            checked={presencaEquipe[m.id!] === true}
+            disabled={enviando || !podeEditarEquipe}
+            onChange={(e) => setPresencaEquipe({ ...presencaEquipe, [m.id!]: e.target.checked })}
+          />
+        </label>
+      ),
+    },
+  ]
+
   async function carregarEquipeDaEscala(escalaId: string | null, manterMarcacoes = false) {
     if (!escalaId) {
       setEscala(null)
@@ -282,15 +374,25 @@ export function Presenca({ sessaoId, onVoltar, papeis }: {
   }
 
   return (
-    <section className="mx-auto flex max-w-5xl flex-col gap-6 pb-32">
-      <header className="flex flex-col items-start gap-3">
-        <Button type="button" variant="outline" onClick={onVoltar} disabled={enviando}>Voltar para sessões</Button>
-        <h1 className="text-2xl font-semibold">Presença{sessao && ` — ${sessao.ebi_nome ?? 'EBI'}`}</h1>
-        {sessao && <div className="flex flex-wrap items-center gap-3">
-          <p>{formatarDataHora(sessao.inicio_previsto, sessao.timezone)}</p>
-          <Badge variant="outline">{rotuloStatus(sessao.status)}</Badge>
-        </div>}
-      </header>
+    <section className="mx-auto flex w-full max-w-5xl flex-col gap-6 pb-32">
+      <PageHeader
+        preTitulo="Sessões e escalas"
+        titulo={sessao ? `Presença — ${sessao.ebi_nome ?? 'EBI'}` : 'Presença'}
+        descricao={
+          sessao ? (
+            <span className="flex flex-wrap items-center gap-3">
+              <span>{formatarDataHora(sessao.inicio_previsto, sessao.timezone)}</span>
+              <StatusBadge estado={sessao.status ?? ''}>{rotuloStatus(sessao.status)}</StatusBadge>
+            </span>
+          ) : undefined
+        }
+        acoes={
+          <Button type="button" variant="outline" onClick={onVoltar} disabled={enviando}>
+            <ArrowLeftIcon aria-hidden="true" />
+            Voltar para sessões
+          </Button>
+        }
+      />
       {erro && !estorno && <Alert variant="destructive" role="alert"><AlertDescription>{erro}</AlertDescription></Alert>}
       {sessao?.status === 'cancelada' ? (
         <Alert><AlertDescription>Sessão cancelada: {sessao.motivo_cancelamento || 'Motivo não informado.'}</AlertDescription></Alert>
@@ -305,12 +407,22 @@ export function Presenca({ sessaoId, onVoltar, papeis }: {
         setMotivoContingencia('')
         setMarcados([])
         setModoContingencia(!modoContingencia)
-      }}>{emContingencia ? 'Sair da contingência' : 'Lançar lista em papel'}</Button>}
-      {emContingencia && <Alert role="status" className="border-amber-500">
+      }}>
+        <ClipboardListIcon aria-hidden="true" />
+        {emContingencia ? 'Sair da contingência' : 'Lançar lista em papel'}
+      </Button>}
+      {emContingencia && <Alert variant="warning" role="status">
+        <TriangleAlertIcon aria-hidden="true" />
         <AlertDescription className="flex flex-col gap-3">
           <p>Modo contingência: lançando lista em papel de uma sessão encerrada. Marque todos da lista e informe o motivo uma vez.</p>
-          <Label htmlFor="contingencia-motivo">Motivo da contingência (3 a 255 caracteres)</Label>
-          <Input id="contingencia-motivo" value={motivoContingencia} onChange={(e) => setMotivoContingencia(e.target.value)} minLength={3} maxLength={255} required disabled={enviando} />
+          <FormField
+            rotulo="Motivo da contingência (3 a 255 caracteres)"
+            id="contingencia-motivo"
+            className="w-full"
+            icone={ClipboardListIcon}
+          >
+            <Input value={motivoContingencia} onChange={(e) => setMotivoContingencia(e.target.value)} minLength={3} maxLength={255} required disabled={enviando} />
+          </FormField>
           {marcados.length > 0 && <ul data-testid="contingencia-marcados" className="flex flex-wrap gap-2">
             {marcados.map((m) => <li key={m.id}>
               <Badge variant="secondary" className="gap-1">
@@ -321,128 +433,123 @@ export function Presenca({ sessaoId, onVoltar, papeis }: {
           </ul>}
         </AlertDescription>
       </Alert>}
-      {mostrarBusca && <Card>
-        <CardHeader><CardTitle>Buscar participante</CardTitle></CardHeader>
-        <CardContent className="flex flex-col gap-4">
+      {mostrarBusca && <SectionCard
+        titulo="Buscar participante"
+        descricao="Procure pelo nome ou pela matrícula e toque na pessoa para marcar a presença."
+        icone={SearchIcon}
+      >
+        <div className="flex flex-col gap-4">
           <form role="search" onSubmit={(e) => e.preventDefault()} className="grid gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="presenca-busca">Nome ou matrícula</Label>
-              <Input id="presenca-busca" type="search" autoComplete="off" placeholder="Digite pelo menos 3 caracteres" value={termo} disabled={enviando || carregando} onChange={(e) => {
+            <FormField rotulo="Nome ou matrícula" id="presenca-busca" ajuda="Digite pelo menos 3 caracteres." icone={SearchIcon}>
+              <Input type="search" autoComplete="off" placeholder="Digite pelo menos 3 caracteres" value={termo} disabled={enviando || carregando} onChange={(e) => {
                 limparBusca()
                 setErro(null)
                 setTermo(e.target.value)
               }} />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="presenca-finalidade">Finalidade da leitura</Label>
-              <Input id="presenca-finalidade" list="presenca-finalidades" value={finalidade} required disabled={enviando || carregando} onChange={(e) => {
+            </FormField>
+            <FormField rotulo="Finalidade da leitura" id="presenca-finalidade" ajuda="Fica registrada na auditoria junto com o seu nome." icone={TagIcon}>
+              <Input list="presenca-finalidades" value={finalidade} required disabled={enviando || carregando} onChange={(e) => {
                 limparBusca()
                 setErro(null)
                 setFinalidade(e.target.value)
               }} />
-              <Sugestoes id="presenca-finalidades" opcoes={FINALIDADES} />
-            </div>
+            </FormField>
+            <Sugestoes id="presenca-finalidades" opcoes={FINALIDADES} />
           </form>
           <div aria-live="polite" aria-busy={buscando}>
-            <Table className="table-fixed">
-              <TableHeader><TableRow><TableHead>Nome</TableHead><TableHead>Matrícula</TableHead><TableHead>Igreja de referência</TableHead><TableHead>Elegibilidade</TableHead></TableRow></TableHeader>
-              <TableBody>
-                <EstadoTabela colunas={4} carregando={buscando} vazio={resultados.length === 0} mensagemVazio={termo.trim().length < 3 ? 'Digite pelo menos 3 caracteres para buscar.' : 'Nenhum participante encontrado.'} />
-                {!buscando && resultados.map((candidato) => {
+            {buscando ? (
+              <LoadingState variante="lista" linhas={2} />
+            ) : resultados.length === 0 ? (
+              <EmptyState
+                compacto
+                ilustracao={<IlustracaoSemResultados />}
+                titulo={termo.trim().length < 3 ? 'Digite pelo menos 3 caracteres para buscar.' : 'Nenhum participante encontrado.'}
+              />
+            ) : (
+              <ul className="flex flex-col gap-2">
+                {resultados.map((candidato) => {
                   const ativo = emContingencia ? marcados.some((m) => m.id === candidato.id) : selecionado?.id === candidato.id
-                  return <TableRow key={candidato.id} data-state={ativo ? 'selected' : undefined}>
-                  <TableCell colSpan={4} className="p-0">
-                    <button type="button" className="grid min-h-14 w-full grid-cols-4 items-center gap-3 p-3 text-left break-words whitespace-normal hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-70" disabled={enviando || carregando || !candidato.elegivel || !candidato.id || !podeConfirmar} aria-pressed={ativo} onClick={() => emContingencia ? alternarMarcado(candidato) : setSelecionado(candidato)}>
-                      <span className="font-medium">{candidato.nome}</span>
-                      <span>{candidato.matricula}</span>
-                      <span>{candidato.igreja_referencia?.nome ?? '—'}</span>
-                      <span>{candidato.elegivel
-                        ? <Badge className="bg-green-700 text-white">Elegível</Badge>
-                        : <Badge variant="destructive" className="whitespace-normal">Bloqueado: {candidato.motivo_bloqueio ?? 'Motivo não informado'}</Badge>}</span>
-                    </button>
-                  </TableCell>
-                </TableRow>
+                  const bloqueado = !candidato.elegivel
+                  return <li key={candidato.id}>
+                  <button type="button" className={`flex min-h-14 w-full scroll-mb-32 flex-col gap-2 rounded-lg border p-3 text-left break-words whitespace-normal transition-colors hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-70 ${ativo ? 'border-primary bg-primary/5 ring-1 ring-primary' : ''}`} disabled={enviando || carregando || bloqueado || !candidato.id || !podeConfirmar} aria-pressed={ativo} onClick={() => emContingencia ? alternarMarcado(candidato) : setSelecionado(candidato)}>
+                    <span className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-medium text-balance">{candidato.nome}</span>
+                      {candidato.elegivel
+                        ? <StatusBadge estado="elegivel" icone>Elegível</StatusBadge>
+                        : <StatusBadge estado="bloqueado" icone className="text-left whitespace-normal">Bloqueado: {candidato.motivo_bloqueio ?? 'Motivo não informado'}</StatusBadge>}
+                    </span>
+                    <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+                      <span>Matrícula {candidato.matricula}</span>
+                      <span>{candidato.igreja_referencia?.nome ?? 'Sem igreja de referência'}</span>
+                      {ativo && <span className="inline-flex items-center gap-1 font-medium text-primary">
+                        <CircleCheckIcon className="size-4" aria-hidden="true" />
+                        Selecionado
+                      </span>}
+                    </span>
+                  </button>
+                </li>
                 })}
-              </TableBody>
-            </Table>
+              </ul>
+            )}
           </div>
-        </CardContent>
-      </Card>}
-      <Card>
-        <CardHeader><CardTitle>Presentes</CardTitle></CardHeader>
-        <CardContent>
-          <Table>
-            <TableHeader><TableRow><TableHead>Hora</TableHead><TableHead>Nome</TableHead><TableHead>Matrícula</TableHead><TableHead>Registro</TableHead><TableHead>Ações</TableHead></TableRow></TableHeader>
-            <TableBody>
-              <EstadoTabela colunas={5} carregando={carregando} vazio={presencas.length === 0} mensagemVazio="Nenhuma presença registrada." />
-              {!carregando && presencas.map((presenca) => <TableRow key={presenca.id}>
-                <TableCell className={presenca.status === 'estornada' ? 'line-through' : ''}>{formatarHora(presenca.registrado_em, sessao?.timezone)}</TableCell>
-                <TableCell className={`whitespace-normal ${presenca.status === 'estornada' ? 'line-through' : ''}`}>{presenca.participante?.nome}</TableCell>
-                <TableCell className={presenca.status === 'estornada' ? 'line-through' : ''}>{presenca.participante?.matricula}</TableCell>
-                <TableCell className="whitespace-normal">
-                  {presenca.origem === 'contingencia' && <Badge variant="outline">contingência</Badge>}
-                  {presenca.status === 'estornada' && <p className="text-sm text-muted-foreground">Estornada: {presenca.motivo_estorno}</p>}
-                </TableCell>
-                <TableCell>{podeGerenciar && sessao?.status !== 'cancelada' && presenca.status === 'valida' && presenca.id && <Button type="button" variant="outline" size="sm" disabled={enviando} onClick={() => {
-                  setErro(null)
-                  setMotivoEstorno('')
-                  setEstorno(presenca)
-                }}>Estornar</Button>}</TableCell>
-              </TableRow>)}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+        </div>
+      </SectionCard>}
+      <SectionCard
+        titulo="Presentes"
+        icone={ClipboardCheckIcon}
+        acoes={!carregando && presencas.length > 0 ? <Badge variant="secondary">{presencas.length}</Badge> : null}
+      >
+        <TabelaResponsiva
+          colunas={colunasPresentes}
+          itens={presencas}
+          carregando={carregando}
+          mensagemVazio="Nenhuma presença registrada."
+          testid="presencas"
+          rotulo="Presentes na sessão"
+        />
+      </SectionCard>
       {mostrarEquipe && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Presença da equipe</CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
+        <SectionCard
+          titulo="Presença da equipe"
+          descricao="As caixas já vêm marcadas para quem confirmou a escala; confira com a sessão e envie."
+          icone={UsersIcon}
+        >
+          <div className="flex flex-col gap-4">
             {pendenteEquipe && (
               <Alert role="status"><AlertDescription>Presença da equipe não registrada.</AlertDescription></Alert>
             )}
             {erroEquipe && <Alert variant="destructive" role="alert"><AlertDescription>{erroEquipe}</AlertDescription></Alert>}
-            <p className="text-sm text-muted-foreground">
-              As caixas já vêm marcadas para quem confirmou a escala; confira com a sessão e envie.
-            </p>
-            <Table>
-              <TableHeader><TableRow><TableHead>Pessoa</TableHead><TableHead>Função</TableHead><TableHead>Confirmou</TableHead><TableHead>Esteve</TableHead></TableRow></TableHeader>
-              <TableBody>
-                {vagasDaEquipe.map((membro) => (
-                  <TableRow key={membro.id}>
-                    <TableCell className="whitespace-normal">{membro.nome ?? '—'}</TableCell>
-                    <TableCell>{membro.funcao === 'coordenadora' ? 'Coordenação' : 'Auxiliar'}</TableCell>
-                    <TableCell>{rotuloSituacaoMembro(membro.status)}</TableCell>
-                    <TableCell>
-                      <input
-                        type="checkbox"
-                        className="size-4 accent-primary"
-                        aria-label={`Esteve: ${membro.nome ?? 'membro da equipe'}`}
-                        checked={presencaEquipe[membro.id!] === true}
-                        disabled={enviando || !podeEditarEquipe}
-                        onChange={(e) => setPresencaEquipe({ ...presencaEquipe, [membro.id!]: e.target.checked })}
-                      />
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <TabelaResponsiva
+              colunas={colunasEquipe}
+              itens={vagasDaEquipe}
+              mensagemVazio="Nenhum membro na escala."
+              testid="presenca-equipe"
+              rotulo="Presença da equipe"
+            />
             {podeEditarEquipe && <Button type="button" className="self-start" disabled={enviando} onClick={() => void enviarPresencaEquipe()}>
+              <CheckIcon aria-hidden="true" />
               {enviando ? 'Registrando…' : 'Registrar presença da equipe'}
             </Button>}
-          </CardContent>
-        </Card>
+          </div>
+        </SectionCard>
       )}
-      {emContingencia && marcados.length > 0 && <div className="fixed inset-x-0 bottom-0 z-30 flex flex-wrap items-center justify-center gap-3 border-t bg-background p-4 shadow-lg">
-        <Button type="button" variant="outline" disabled={enviando} onClick={() => setMarcados([])}>Limpar seleção</Button>
+      {emContingencia && marcados.length > 0 && <div className="fixed inset-x-0 bottom-0 z-30 flex flex-wrap items-center justify-center gap-3 border-t bg-background p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-lg">
+        <Button type="button" variant="outline" disabled={enviando} onClick={() => setMarcados([])}>
+          <XIcon aria-hidden="true" />
+          Limpar seleção
+        </Button>
         <Button type="button" className="h-auto min-h-11 whitespace-normal" disabled={enviando || carregando || !motivoContingenciaValido} onClick={() => void lancarLote()}>
+          <CheckIcon aria-hidden="true" />
           {enviando ? 'Registrando…' : `Lançar ${marcados.length} presenças`}
         </Button>
       </div>}
-      {!emContingencia && selecionado && mostrarBusca && podeConfirmar && <div className="fixed inset-x-0 bottom-0 z-30 flex flex-wrap items-center justify-center gap-3 border-t bg-background p-4 shadow-lg">
-        <Button type="button" variant="outline" disabled={enviando} onClick={() => setSelecionado(null)}>Cancelar seleção</Button>
+      {!emContingencia && selecionado && mostrarBusca && podeConfirmar && <div className="fixed inset-x-0 bottom-0 z-30 flex flex-wrap items-center justify-center gap-3 border-t bg-background p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-lg">
+        <Button type="button" variant="outline" disabled={enviando} onClick={() => setSelecionado(null)}>
+          <XIcon aria-hidden="true" />
+          Cancelar seleção
+        </Button>
         <Button type="button" className="h-auto min-h-11 whitespace-normal" disabled={enviando || carregando} onClick={() => void confirmar()}>
+          <CheckIcon aria-hidden="true" />
           {enviando ? 'Registrando…' : `Confirmar presença de ${selecionado.nome}`}
         </Button>
       </div>}
@@ -451,11 +558,18 @@ export function Presenca({ sessaoId, onVoltar, papeis }: {
           <DialogHeader><DialogTitle>Estornar presença</DialogTitle><DialogDescription>Informe o motivo para estornar a presença de {estorno?.participante?.nome}.</DialogDescription></DialogHeader>
           {erro && <Alert variant="destructive" role="alert"><AlertDescription>{erro}</AlertDescription></Alert>}
           <form onSubmit={estornar} className="flex flex-col gap-4">
-            <Label htmlFor="estorno-motivo">Motivo (3 a 255 caracteres)</Label>
-            <Input id="estorno-motivo" value={motivoEstorno} onChange={(e) => setMotivoEstorno(e.target.value)} minLength={3} maxLength={255} required disabled={enviando} />
+            <FormField rotulo="Motivo (3 a 255 caracteres)" id="estorno-motivo" className="w-full" icone={ClipboardListIcon}>
+              <Input value={motivoEstorno} onChange={(e) => setMotivoEstorno(e.target.value)} minLength={3} maxLength={255} required disabled={enviando} />
+            </FormField>
             <DialogFooter>
-              <Button type="button" variant="outline" disabled={enviando} onClick={() => setEstorno(null)}>Voltar</Button>
-              <Button type="submit" variant="destructive" disabled={enviando || !motivoEstornoValido}>{enviando ? 'Estornando…' : 'Confirmar estorno'}</Button>
+              <Button type="button" variant="outline" disabled={enviando} onClick={() => setEstorno(null)}>
+                <XIcon aria-hidden="true" />
+                Voltar
+              </Button>
+              <Button type="submit" variant="destructive" disabled={enviando || !motivoEstornoValido}>
+                <CheckIcon aria-hidden="true" />
+                {enviando ? 'Estornando…' : 'Confirmar estorno'}
+              </Button>
             </DialogFooter>
           </form>
         </DialogContent>

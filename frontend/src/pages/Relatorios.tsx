@@ -1,22 +1,37 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { BarChart3Icon, ChevronRightIcon, DownloadIcon } from 'lucide-react'
+import {
+  CalendarCheckIcon,
+  CalendarDaysIcon,
+  CalendarIcon,
+  CalendarRangeIcon,
+  ChartColumnIcon,
+  ChevronRightIcon,
+  ChurchIcon,
+  DownloadIcon,
+  FileSearchIcon,
+  GaugeIcon,
+  ListChecksIcon,
+  TrendingUpIcon,
+  UserCheckIcon,
+  UserPlusIcon,
+  UsersIcon,
+  UsersRoundIcon,
+} from 'lucide-react'
 
 import { api } from '../api/client'
 import { lerErro } from '../api/erro'
 import { cabecalhos, type ContextoAtuacao } from '../api/sessao'
+import { EmptyState } from '../components/EmptyState'
 import { EstadoTabela } from '../components/EstadoTabela'
+import { FormField } from '../components/FormField'
+import { PageHeader } from '../components/PageHeader'
+import { RodapeAcoes } from '../components/RodapeAcoes'
+import { SectionCard } from '../components/SectionCard'
+import { StatCard, type VarianteStatCard } from '../components/StatCard'
 import { formatarData, hojeIso } from '@/lib/formatos'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import {
   Table,
   TableBody,
@@ -39,24 +54,24 @@ import {
 
 /** Indicadores do período (data da sessão). */
 const PERIODO: ItemIndicador[] = [
-  { chave: 'participantes_distintos', rotulo: 'Participantes distintos' },
-  { chave: 'presencas', rotulo: 'Presenças' },
-  { chave: 'sessoes_realizadas', rotulo: 'Sessões realizadas' },
-  { chave: 'media_por_sessao', rotulo: 'Média por sessão' },
+  { chave: 'participantes_distintos', rotulo: 'Participantes distintos', icone: UsersIcon },
+  { chave: 'presencas', rotulo: 'Presenças', icone: ListChecksIcon },
+  { chave: 'sessoes_realizadas', rotulo: 'Sessões realizadas', icone: CalendarCheckIcon },
+  { chave: 'media_por_sessao', rotulo: 'Média por sessão', icone: TrendingUpIcon },
 ]
 
 /** Indicadores da data de geração (mostrados à parte). */
 const HOJE: ItemIndicador[] = [
-  { chave: 'participantes_cadastrados', rotulo: 'Participantes cadastrados' },
-  { chave: 'participantes_ativos', rotulo: 'Participantes ativos' },
-  { chave: 'igrejas_com_ebi_ativo', rotulo: 'Igrejas com EBI ativo' },
+  { chave: 'participantes_cadastrados', rotulo: 'Participantes cadastrados', icone: UserPlusIcon },
+  { chave: 'participantes_ativos', rotulo: 'Participantes ativos', icone: UserCheckIcon },
+  { chave: 'igrejas_com_ebi_ativo', rotulo: 'Igrejas com EBI ativo', icone: ChurchIcon },
 ]
 
 /** Indicadores da cobertura da escala (M-06), com a data de geração como corte. */
 const ESCALAS: ItemIndicador[] = [
-  { chave: 'sessoes_previstas', rotulo: 'Sessões previstas' },
-  { chave: 'sessoes_com_equipe_minima', rotulo: 'Sessões com equipe mínima' },
-  { chave: 'cobertura_escala', rotulo: 'Cobertura da escala (%)' },
+  { chave: 'sessoes_previstas', rotulo: 'Sessões previstas', icone: CalendarDaysIcon },
+  { chave: 'sessoes_com_equipe_minima', rotulo: 'Sessões com equipe mínima', icone: UsersRoundIcon },
+  { chave: 'cobertura_escala', rotulo: 'Cobertura da escala (%)', icone: GaugeIcon },
 ]
 
 interface Trilha {
@@ -68,7 +83,11 @@ interface Trilha {
 function CelulaIndicador({ totais, chave }: { totais: TotaisRelatorio; chave: ChaveIndicador }) {
   const indicador = totais[chave]
   const explicacao = explicacaoIndicador(indicador)
-  return <TableCell title={explicacao}>{textoIndicador(indicador)}</TableCell>
+  return (
+    <TableCell title={explicacao} className="tabular-nums">
+      {textoIndicador(indicador)}
+    </TableCell>
+  )
 }
 
 /** Monta a consulta do nó: sem nó explícito, o servidor usa o contexto. */
@@ -221,48 +240,42 @@ export function Relatorios({ contexto }: { contexto: ContextoAtuacao | null }) {
 
   return (
     <section className="mx-auto flex w-full max-w-6xl flex-col gap-6">
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <BarChart3Icon className="size-5" aria-hidden="true" />
-            Relatórios de presença
-          </CardTitle>
-          <CardDescription>
-            Totais do período por nível. Ninguém é identificado: unidades pequenas não divulgam
-            números de pessoas.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <form className="flex flex-wrap items-end gap-3" onSubmit={aplicarPeriodo}>
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="relatorio-inicio">Início</Label>
-              <Input
-                id="relatorio-inicio"
-                type="date"
-                value={inicio}
-                onChange={(e) => setInicio(e.target.value)}
-              />
+      <PageHeader
+        preTitulo="Administração"
+        descricao="Totais do período por nível. Ninguém é identificado: unidades pequenas não divulgam números de pessoas."
+        acoes={
+          <Button type="button" onClick={() => void exportar()} disabled={!relatorio || exportando}>
+            <DownloadIcon className="size-4" aria-hidden="true" />
+            {exportando ? 'Exportando…' : 'Exportar CSV'}
+          </Button>
+        }
+      />
+
+      <SectionCard
+        titulo="Período e unidade"
+        descricao="Escolha a janela de datas e navegue pela árvore de unidades."
+        icone={CalendarRangeIcon}
+        tom="admin"
+      >
+        <div className="flex flex-col gap-4">
+          <form className="flex flex-col gap-4" onSubmit={aplicarPeriodo}>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField rotulo="Início" id="relatorio-inicio" icone={CalendarIcon}>
+                <Input
+                  type="date"
+                  value={inicio}
+                  onChange={(e) => setInicio(e.target.value)}
+                />
+              </FormField>
+              <FormField rotulo="Fim" id="relatorio-fim" icone={CalendarIcon}>
+                <Input type="date" value={fim} onChange={(e) => setFim(e.target.value)} />
+              </FormField>
             </div>
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="relatorio-fim">Fim</Label>
-              <Input
-                id="relatorio-fim"
-                type="date"
-                value={fim}
-                onChange={(e) => setFim(e.target.value)}
-              />
-            </div>
-            <Button type="submit" variant="secondary">
-              Aplicar período
-            </Button>
-            <Button
-              type="button"
-              onClick={() => void exportar()}
-              disabled={!relatorio || exportando}
-            >
-              <DownloadIcon className="size-4" aria-hidden="true" />
-              Exportar CSV
-            </Button>
+            <RodapeAcoes>
+              <Button type="submit" variant="secondary">
+                Aplicar período
+              </Button>
+            </RodapeAcoes>
           </form>
 
           {erro && (
@@ -276,6 +289,7 @@ export function Relatorios({ contexto }: { contexto: ContextoAtuacao | null }) {
               type="button"
               variant={trilha.length === 0 ? 'default' : 'ghost'}
               size="sm"
+              className="min-w-11"
               onClick={() => voltarPara(-1)}
             >
               {contexto ? rotuloNivel(contexto.tipo_escopo) : 'Minha unidade'}
@@ -287,6 +301,7 @@ export function Relatorios({ contexto }: { contexto: ContextoAtuacao | null }) {
                   type="button"
                   variant={indice === trilha.length - 1 ? 'default' : 'ghost'}
                   size="sm"
+                  className="min-w-11"
                   onClick={() => voltarPara(indice)}
                 >
                   {passo.no.nome}
@@ -294,86 +309,119 @@ export function Relatorios({ contexto }: { contexto: ContextoAtuacao | null }) {
               </span>
             ))}
           </nav>
-        </CardContent>
-      </Card>
+        </div>
+      </SectionCard>
 
       {relatorio && (
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              {relatorio.no.nome} <span className="text-muted-foreground">({rotuloNivel(relatorio.no.nivel)})</span>
-            </CardTitle>
-            <CardDescription>
+        <SectionCard
+          titulo={
+            <span>
+              {relatorio.no.nome}{' '}
+              <span className="text-muted-foreground">({rotuloNivel(relatorio.no.nivel)})</span>
+            </span>
+          }
+          descricao={
+            <>
               {formatarData(relatorio.periodo.inicio)} a {formatarData(relatorio.periodo.fim)}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-6">
-            <div className="grid gap-6 md:grid-cols-3">
-              <Indicadores titulo="No período" itens={PERIODO} totais={relatorio.totais} />
-              <Indicadores titulo="Na data de hoje" itens={HOJE} totais={relatorio.totais} />
-              <Indicadores titulo="Cobertura da escala" itens={ESCALAS} totais={relatorio.totais} />
-            </div>
+            </>
+          }
+          icone={ChartColumnIcon}
+          tom="admin"
+        >
+          <div className="flex flex-col gap-6">
+            <Indicadores
+              titulo="No período"
+              itens={PERIODO}
+              totais={relatorio.totais}
+              carregando={carregando}
+            />
+            <Indicadores
+              titulo="Na data de hoje"
+              itens={HOJE}
+              totais={relatorio.totais}
+              variante="info"
+              carregando={carregando}
+            />
+            <Indicadores
+              titulo="Cobertura da escala"
+              itens={ESCALAS}
+              totais={relatorio.totais}
+              variante="success"
+              carregando={carregando}
+            />
 
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Unidade</TableHead>
-                    {PERIODO.map((i) => (
-                      <TableHead key={i.chave}>{i.rotulo}</TableHead>
-                    ))}
-                    {HOJE.map((i) => (
-                      <TableHead key={i.chave}>{i.rotulo}</TableHead>
-                    ))}
-                    {ESCALAS.map((i) => (
-                      <TableHead key={i.chave}>{i.rotulo}</TableHead>
-                    ))}
-                    <TableHead className="sr-only">Abrir</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  <EstadoTabela
-                    colunas={2 + PERIODO.length + HOJE.length + ESCALAS.length}
-                    carregando={carregando}
-                    vazio={(relatorio.filhos ?? []).length === 0}
-                    mensagemVazio="Esta unidade não tem subdivisões no relatório."
-                  />
-                  {(relatorio.filhos ?? []).map((filho) => (
-                    <TableRow key={filho.id}>
-                      <TableCell>
-                        <Button
-                          type="button"
-                          variant="link"
-                          className="h-auto p-0"
-                          onClick={() => abrirFilho({ nivel: filho.nivel, id: filho.id, nome: filho.nome })}
-                        >
-                          {filho.nome} <span className="text-muted-foreground">({rotuloNivel(filho.nivel)})</span>
-                        </Button>
-                      </TableCell>
+            <div className="flex flex-col gap-2">
+              <p className="text-xs text-muted-foreground sm:hidden">
+                Deslize a tabela para o lado para ver todas as colunas.
+              </p>
+              <div
+                role="region"
+                aria-label="Unidades do relatório"
+                tabIndex={0}
+                className="overflow-x-auto rounded-md border"
+              >
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Unidade</TableHead>
                       {PERIODO.map((i) => (
-                        <CelulaIndicador key={i.chave} totais={filho.totais} chave={i.chave} />
+                        <TableHead key={i.chave}>{i.rotulo}</TableHead>
                       ))}
                       {HOJE.map((i) => (
-                        <CelulaIndicador key={i.chave} totais={filho.totais} chave={i.chave} />
+                        <TableHead key={i.chave}>{i.rotulo}</TableHead>
                       ))}
                       {ESCALAS.map((i) => (
-                        <CelulaIndicador key={i.chave} totais={filho.totais} chave={i.chave} />
+                        <TableHead key={i.chave}>{i.rotulo}</TableHead>
                       ))}
-                      <TableCell className="text-right">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          aria-label={`Abrir ${filho.nome}`}
-                          onClick={() => abrirFilho({ nivel: filho.nivel, id: filho.id, nome: filho.nome })}
-                        >
-                          <ChevronRightIcon className="size-4" aria-hidden="true" />
-                        </Button>
-                      </TableCell>
+                      <TableHead className="sr-only">Abrir</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                  </TableHeader>
+                  <TableBody>
+                    <EstadoTabela
+                      colunas={2 + PERIODO.length + HOJE.length + ESCALAS.length}
+                      carregando={carregando}
+                      vazio={(relatorio.filhos ?? []).length === 0}
+                      mensagemVazio="Esta unidade não tem subdivisões no relatório."
+                    />
+                    {(relatorio.filhos ?? []).map((filho) => (
+                      <TableRow key={filho.id}>
+                        <TableCell>
+                          <Button
+                            type="button"
+                            variant="link"
+                            className="h-auto p-0"
+                            onClick={() => abrirFilho({ nivel: filho.nivel, id: filho.id, nome: filho.nome })}
+                          >
+                            {filho.nome}{' '}
+                            <span className="text-muted-foreground">({rotuloNivel(filho.nivel)})</span>
+                          </Button>
+                        </TableCell>
+                        {PERIODO.map((i) => (
+                          <CelulaIndicador key={i.chave} totais={filho.totais} chave={i.chave} />
+                        ))}
+                        {HOJE.map((i) => (
+                          <CelulaIndicador key={i.chave} totais={filho.totais} chave={i.chave} />
+                        ))}
+                        {ESCALAS.map((i) => (
+                          <CelulaIndicador key={i.chave} totais={filho.totais} chave={i.chave} />
+                        ))}
+                        <TableCell className="text-right">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="min-h-11 min-w-11"
+                            aria-label={`Abrir ${filho.nome}`}
+                            onClick={() => abrirFilho({ nivel: filho.nivel, id: filho.id, nome: filho.nome })}
+                          >
+                            <ChevronRightIcon className="size-4" aria-hidden="true" />
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
             </div>
 
             <footer className="flex flex-col gap-1 border-t pt-4 text-xs text-muted-foreground">
@@ -381,13 +429,26 @@ export function Relatorios({ contexto }: { contexto: ContextoAtuacao | null }) {
               <p>{relatorio.criterios}</p>
               <p>Relatório gerado em {formatarData(relatorio.gerado_em)}.</p>
             </footer>
-          </CardContent>
-        </Card>
+          </div>
+        </SectionCard>
       )}
 
-      {!relatorio && carregando && <p role="status">Carregando…</p>}
+      {!relatorio && carregando && (
+        <p role="status" className="text-muted-foreground">
+          Carregando relatório…
+        </p>
+      )}
       {!relatorio && !carregando && !erro && (
-        <p className="text-muted-foreground">Nenhum relatório disponível para esta unidade.</p>
+        <EmptyState
+          icone={FileSearchIcon}
+          titulo="Nenhum relatório disponível"
+          descricao="Esta unidade não tem dados de presença no período selecionado."
+          acao={
+            <Button type="button" variant="outline" onClick={recarregarNoAtual}>
+              Tentar novamente
+            </Button>
+          }
+        />
       )}
     </section>
   )
@@ -397,27 +458,31 @@ function Indicadores({
   titulo,
   itens,
   totais,
+  variante = 'default',
+  carregando = false,
 }: {
   titulo: string
   itens: ItemIndicador[]
   totais: TotaisRelatorio
+  variante?: VarianteStatCard
+  carregando?: boolean
 }) {
   return (
-    <section className="flex flex-col gap-2" aria-label={titulo}>
-      <h3 className="text-sm font-medium">{titulo}</h3>
-      <dl className="grid grid-cols-2 gap-2">
+    <section className="flex flex-col gap-3" aria-label={titulo}>
+      <h3 className="text-sm font-medium text-muted-foreground">{titulo}</h3>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {itens.map((item) => (
-          <div key={item.chave} className="rounded-md border p-3">
-            <dt className="text-xs text-muted-foreground">{item.rotulo}</dt>
-            <dd
-              className="text-lg font-semibold"
-              title={explicacaoIndicador(totais[item.chave])}
-            >
-              {textoIndicador(totais[item.chave])}
-            </dd>
-          </div>
+          <StatCard
+            key={item.chave}
+            rotulo={item.rotulo}
+            valor={textoIndicador(totais[item.chave])}
+            icone={item.icone}
+            variante={variante}
+            title={explicacaoIndicador(totais[item.chave])}
+            carregando={carregando}
+          />
         ))}
-      </dl>
+      </div>
     </section>
   )
 }

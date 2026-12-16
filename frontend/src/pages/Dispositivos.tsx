@@ -6,25 +6,12 @@ import { api } from '../api/client'
 import { lerErro } from '../api/erro'
 import { cabecalhos } from '../api/sessao'
 import { ConfirmarAcao } from '../components/ConfirmarAcao'
-import { EstadoTabela } from '../components/EstadoTabela'
+import { PageHeader } from '../components/PageHeader'
+import { SectionCard } from '../components/SectionCard'
+import { TabelaResponsiva, type ColunaTabela } from '../components/TabelaResponsiva'
 import { formatarDataHora } from '@/lib/formatos'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
 
 interface SessaoLogin {
   id?: string
@@ -69,72 +56,73 @@ export function Dispositivos() {
     await carregar()
   }
 
+  const colunas: ColunaTabela<SessaoLogin>[] = [
+    {
+      chave: 'dispositivo',
+      rotulo: 'Dispositivo',
+      principal: true,
+      conteudo: (s) => s.dispositivo ?? 'Dispositivo desconhecido',
+    },
+    {
+      chave: 'criada_em',
+      rotulo: 'Conectado em',
+      conteudo: (s) => (
+        <span className="text-muted-foreground">{formatarDataHora(s.criada_em)}</span>
+      ),
+    },
+    {
+      chave: 'expira_em',
+      rotulo: 'Expira em',
+      conteudo: (s) => (
+        <span className="text-muted-foreground">{formatarDataHora(s.expira_em)}</span>
+      ),
+    },
+    {
+      chave: 'acoes',
+      rotulo: 'Ações',
+      acao: true,
+      conteudo: (s) => (
+        <ConfirmarAcao
+          titulo="Desconectar este dispositivo?"
+          descricao="Quem estiver usando a conta nele precisará entrar de novo com e-mail e senha."
+          rotuloConfirmar="Desconectar"
+          onConfirmar={() => (s.id ? revogar(s.id) : undefined)}
+        >
+          <Button type="button" variant="outline" size="sm" className="min-h-11">
+            Revogar
+          </Button>
+        </ConfirmarAcao>
+      ),
+    },
+  ]
+
   return (
-    <section className="mx-auto flex max-w-4xl flex-col gap-6">
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <MonitorSmartphoneIcon className="size-5" aria-hidden="true" />
-            Dispositivos
-          </CardTitle>
-          <CardDescription>Sessões vigentes na sua conta. Revogue as que não reconhece.</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          {erro && (
-            <Alert variant="destructive">
-              <AlertDescription>{erro}</AlertDescription>
-            </Alert>
-          )}
-          <Table data-testid="sessoes">
-            <TableHeader>
-              <TableRow>
-                <TableHead>Dispositivo</TableHead>
-                <TableHead className="hidden sm:table-cell">Conectado em</TableHead>
-                <TableHead className="hidden sm:table-cell">Expira em</TableHead>
-                <TableHead className="text-right">
-                  <span className="sr-only">Ações</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              <EstadoTabela
-                colunas={4}
-                carregando={carregando}
-                vazio={sessoes.length === 0 && !erro}
-                mensagemVazio="Nenhuma sessão ativa além desta."
-              />
-              {sessoes.map((s) => (
-                <TableRow key={s.id}>
-                  <TableCell className="font-medium whitespace-normal">
-                    {s.dispositivo ?? 'Dispositivo desconhecido'}
-                    <span className="block text-xs font-normal text-muted-foreground sm:hidden">
-                      Desde {formatarDataHora(s.criada_em)}
-                    </span>
-                  </TableCell>
-                  <TableCell className="hidden text-muted-foreground sm:table-cell">
-                    {formatarDataHora(s.criada_em)}
-                  </TableCell>
-                  <TableCell className="hidden text-muted-foreground sm:table-cell">
-                    {formatarDataHora(s.expira_em)}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <ConfirmarAcao
-                      titulo="Desconectar este dispositivo?"
-                      descricao="Quem estiver usando a conta nele precisará entrar de novo com e-mail e senha."
-                      rotuloConfirmar="Desconectar"
-                      onConfirmar={() => (s.id ? revogar(s.id) : undefined)}
-                    >
-                      <Button type="button" variant="outline" size="sm">
-                        Revogar
-                      </Button>
-                    </ConfirmarAcao>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+    <section className="mx-auto flex w-full max-w-5xl flex-col gap-6">
+      <PageHeader
+        preTitulo="Minha conta"
+        descricao="Sessões vigentes na sua conta. Revogue as que não reconhece."
+      />
+
+      {erro && (
+        <Alert variant="destructive" role="alert">
+          <AlertDescription>{erro}</AlertDescription>
+        </Alert>
+      )}
+
+      <SectionCard
+        titulo="Dispositivos conectados"
+        descricao="Cada navegador ou aparelho com sessão aberta aparece aqui; revogar encerra só aquela sessão."
+        icone={MonitorSmartphoneIcon}
+        tom="conta"
+      >
+        <TabelaResponsiva
+          colunas={colunas}
+          itens={sessoes}
+          carregando={carregando}
+          mensagemVazio="Nenhuma sessão ativa além desta."
+          testid="sessoes"
+        />
+      </SectionCard>
     </section>
   )
 }

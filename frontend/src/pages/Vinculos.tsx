@@ -1,25 +1,36 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { LinkIcon, SearchIcon } from 'lucide-react'
+import {
+  BanIcon,
+  CheckIcon,
+  ClipboardListIcon,
+  FileTextIcon,
+  LinkIcon,
+  MessageSquareWarningIcon,
+  PhoneIcon,
+  SearchIcon,
+  UserIcon,
+  UsersIcon,
+  XIcon,
+} from 'lucide-react'
 import { toast } from 'sonner'
 
 import { api } from '../api/client'
 import { lerErro } from '../api/erro'
-import { EstadoTabela } from '../components/EstadoTabela'
-import { Obrigatorio } from '../components/Obrigatorio'
+import { CelulaPessoa } from '@/components/CelulaPessoa'
+import { FormField } from '@/components/FormField'
+import { MenuAcoesLinha, type AcaoDaLinha } from '@/components/MenuAcoesLinha'
+import { PageHeader } from '@/components/PageHeader'
 import { PedirVinculo } from '../components/PedirVinculo'
+import { SectionCard } from '@/components/SectionCard'
+import { StatusBadge } from '@/components/StatusBadge'
 import { Sugestoes } from '../components/Sugestoes'
+import { TabelaResponsiva, type ColunaTabela } from '@/components/TabelaResponsiva'
+import { EmptyState } from '@/components/EmptyState'
 import { formatarData, rotuloStatus, SUGESTOES_RELACAO } from '@/lib/formatos'
 import { cabecalhos, type ContextoAtuacao } from '../api/sessao'
 import type { components, paths } from '../api/schema'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
 import {
   Dialog,
   DialogContent,
@@ -29,7 +40,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import {
   Select,
   SelectContent,
@@ -37,14 +47,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
 type Vinculo = components['schemas']['ResponsavelParticipante']
@@ -75,6 +77,18 @@ const SITUACOES: { valor: Situacao; rotulo: string }[] = [
   { valor: 'recusada', rotulo: 'Recusados' },
   { valor: 'todos', rotulo: 'Todos' },
 ]
+
+/**
+ * Ícone de cada decisão, usado no menu de ações da linha. Cobre o enum inteiro
+ * do contrato; `contestar` existe no schema, mas esta tela não o oferece.
+ */
+const ICONE_DECISAO: Record<Decisao, typeof CheckIcon> = {
+  aprovar: CheckIcon,
+  recusar: XIcon,
+  pedir_documento: FileTextIcon,
+  revogar: BanIcon,
+  contestar: MessageSquareWarningIcon,
+}
 
 /** Papéis que leem o cadastro de participantes (`participante.ler`). */
 const PAPEIS_CADASTRO = [
@@ -246,8 +260,86 @@ export function Vinculos({
     setAprovacao(falha ? { ...aprovacao, erro: falha } : null)
   }
 
+  const colunaAcoes: ColunaTabela<Vinculo> = {
+    chave: 'acoes',
+    rotulo: 'Ações',
+    acao: true,
+    conteudo: (pedido) => {
+      if (ehDoUsuario(pedido, usuarioId)) {
+        return aguardaOutroOperador(pedido) ? (
+          <span className="text-xs text-muted-foreground">Aguardando outro operador</span>
+        ) : null
+      }
+      const acoes: AcaoDaLinha[] = acoesDoPedido(pedido).map((d) => ({
+        rotulo: d.rotulo,
+        icone: ICONE_DECISAO[d.valor],
+        onSelecionar: () => void decidir(pedido, d.valor),
+        destrutiva: d.valor === 'recusar' || d.valor === 'revogar',
+        desabilitada: ocupado,
+      }))
+      return (
+        <MenuAcoesLinha
+          nome={pedido.participante?.nome ?? pedido.nome ?? 'pedido'}
+          acoes={acoes}
+        />
+      )
+    },
+  }
+
+  const colunasPedidos: ColunaTabela<Vinculo>[] = [
+    {
+      chave: 'crianca',
+      rotulo: 'Criança',
+      principal: true,
+      conteudo: (pedido) => (
+        <CelulaPessoa
+          nome={pedido.participante?.nome ?? '—'}
+          detalhe={
+            pedido.participante?.matricula ? (
+              <code className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+                {pedido.participante.matricula}
+              </code>
+            ) : undefined
+          }
+        />
+      ),
+    },
+    { chave: 'responsavel', rotulo: 'Responsável', conteudo: (pedido) => pedido.nome },
+    {
+      chave: 'relacao',
+      rotulo: 'Relação',
+      conteudo: (pedido) => rotuloStatus(pedido.tipo_relacao),
+    },
+    {
+      chave: 'situacao',
+      rotulo: 'Situação',
+      conteudo: (pedido) => (
+        <span className="flex flex-wrap items-center gap-2">
+          <StatusBadge estado={pedido.validacao ?? ''}>{rotuloStatus(pedido.validacao)}</StatusBadge>
+          {pedido.fim ? (
+            <span className="text-xs text-muted-foreground">
+              encerrado em {formatarData(pedido.fim)}
+            </span>
+          ) : null}
+        </span>
+      ),
+    },
+    {
+      chave: 'inicio',
+      rotulo: 'Solicitado em',
+      conteudo: (pedido) => formatarData(pedido.inicio),
+    },
+    ...(gerencia ? [colunaAcoes] : []),
+  ]
+
   return (
-    <section className="mx-auto flex max-w-5xl flex-col gap-6">
+    <section className="mx-auto flex w-full max-w-5xl flex-col gap-6">
+      <PageHeader
+        preTitulo="Administração"
+        titulo="Vínculos"
+        descricao="Pedidos de vínculo entre responsáveis e crianças, e a decisão da coordenação."
+      />
+
       {erro && (
         <Alert variant="destructive" role="alert">
           <AlertDescription>{erro}</AlertDescription>
@@ -264,23 +356,20 @@ export function Vinculos({
         </TabsList>
 
         <TabsContent value="pedidos">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <LinkIcon className="size-5" aria-hidden="true" />
-                Pedidos de vínculo
-              </CardTitle>
-              <CardDescription>
-                Pedidos visíveis para você. A aprovação libera o acesso do responsável.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-4">
-              <div className="flex flex-col gap-2 sm:max-w-xs">
-                <Label htmlFor="vinculos-situacao">Situação</Label>
-                <Select
-                  value={validacao}
-                  onValueChange={(v) => setValidacao(v as Situacao)}
-                >
+          <SectionCard
+            titulo="Pedidos de vínculo"
+            icone={LinkIcon}
+            tom="admin"
+            descricao="Pedidos visíveis para você. A aprovação libera o acesso do responsável."
+          >
+            <div className="flex flex-col gap-4">
+              <FormField
+                rotulo="Situação"
+                id="vinculos-situacao"
+                icone={ClipboardListIcon}
+                className="sm:max-w-xs"
+              >
+                <Select value={validacao} onValueChange={(v) => setValidacao(v as Situacao)}>
                   <SelectTrigger id="vinculos-situacao" className="w-full">
                     <SelectValue />
                   </SelectTrigger>
@@ -292,75 +381,17 @@ export function Vinculos({
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
+              </FormField>
 
-              <Table data-testid="pedidos-vinculo">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Criança</TableHead>
-                    <TableHead>Responsável</TableHead>
-                    <TableHead>Relação</TableHead>
-                    <TableHead>Situação</TableHead>
-                    <TableHead>Solicitado em</TableHead>
-                    {gerencia && <TableHead>Ações</TableHead>}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  <EstadoTabela
-                    colunas={gerencia ? 6 : 5}
-                    carregando={carregando}
-                    vazio={pedidos.length === 0}
-                    mensagemVazio="Nenhum pedido de vínculo."
-                  />
-                  {pedidos.map((pedido) => (
-                    <TableRow key={pedido.id}>
-                      <TableCell className="font-medium whitespace-normal">
-                        {pedido.participante?.nome ?? '—'}
-                        {pedido.participante?.matricula && (
-                          <code className="ml-2 text-xs text-muted-foreground">
-                            {pedido.participante.matricula}
-                          </code>
-                        )}
-                      </TableCell>
-                      <TableCell className="whitespace-normal">{pedido.nome}</TableCell>
-                      <TableCell>{rotuloStatus(pedido.tipo_relacao)}</TableCell>
-                      <TableCell>
-                        {rotuloStatus(pedido.validacao)}
-                        {pedido.fim ? ` · encerrado em ${formatarData(pedido.fim)}` : ''}
-                      </TableCell>
-                      <TableCell>{formatarData(pedido.inicio)}</TableCell>
-                      {gerencia && (
-                        <TableCell>
-                          {ehDoUsuario(pedido, usuarioId) ? (
-                            aguardaOutroOperador(pedido) && (
-                              <span className="text-xs text-muted-foreground">
-                                Aguardando outro operador
-                              </span>
-                            )
-                          ) : (
-                            <div className="flex flex-wrap gap-2">
-                              {acoesDoPedido(pedido).map((d) => (
-                                <Button
-                                  key={d.valor}
-                                  type="button"
-                                  size="sm"
-                                  variant={d.valor === 'aprovar' ? 'default' : 'outline'}
-                                  disabled={ocupado}
-                                  onClick={() => void decidir(pedido, d.valor)}
-                                >
-                                  {d.rotulo}
-                                </Button>
-                              ))}
-                            </div>
-                          )}
-                        </TableCell>
-                      )}
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
+              <TabelaResponsiva
+                colunas={colunasPedidos}
+                itens={pedidos}
+                carregando={carregando}
+                mensagemVazio="Nenhum pedido de vínculo."
+                testid="pedidos-vinculo"
+              />
+            </div>
+          </SectionCard>
         </TabsContent>
 
         <TabsContent value="solicitar">
@@ -399,11 +430,15 @@ export function Vinculos({
               id: v.id ?? '',
               rotulo: `${v.nome} · ${rotuloStatus(v.tipo_relacao)}`,
             }))].map((o) => (
-              <label key={o.id} className="flex items-center gap-2 text-sm">
+              <label
+                key={o.id}
+                className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border p-3 text-sm transition-colors hover:bg-muted/50 has-[:checked]:border-primary has-[:checked]:bg-primary-soft"
+              >
                 <input
                   type="radio"
                   name="assumir"
                   value={o.id}
+                  className="size-4 accent-primary"
                   checked={aprovacao?.escolha === o.id}
                   onChange={() => aprovacao && setAprovacao({ ...aprovacao, escolha: o.id })}
                 />
@@ -483,17 +518,13 @@ function SolicitarVinculo({ onSolicitado }: { onSolicitado: () => void }) {
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <LinkIcon className="size-5" aria-hidden="true" />
-          Solicitar vínculo
-        </CardTitle>
-        <CardDescription>
-          Busque o participante pelo nome e peça o vínculo de responsável.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
+    <SectionCard
+      titulo="Solicitar vínculo"
+      icone={LinkIcon}
+      tom="admin"
+      descricao="Busque o participante pelo nome e peça o vínculo de responsável."
+    >
+      <div className="flex flex-col gap-4">
         {erro && (
           <Alert variant="destructive" role="alert">
             <AlertDescription>{erro}</AlertDescription>
@@ -502,46 +533,44 @@ function SolicitarVinculo({ onSolicitado }: { onSolicitado: () => void }) {
 
         {escolhido ? (
           <form onSubmit={solicitar} className="flex flex-col gap-4">
-            <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
-              <div>
-                <p className="font-medium">{escolhido.nome}</p>
-                {escolhido.matricula && (
-                  <code className="text-xs text-muted-foreground">{escolhido.matricula}</code>
-                )}
-              </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/40 p-3">
+              <CelulaPessoa
+                nome={escolhido.nome}
+                detalhe={
+                  escolhido.matricula ? (
+                    <code className="text-xs text-muted-foreground">{escolhido.matricula}</code>
+                  ) : undefined
+                }
+              />
               <Button type="button" variant="ghost" onClick={() => setEscolhido(null)}>
                 Trocar
               </Button>
             </div>
 
+            <FormField rotulo="Seu nome" id="vinculo-nome" obrigatorio icone={UserIcon}>
+              <Input value={nome} onChange={(e) => setNome(e.target.value)} />
+            </FormField>
             <div className="flex flex-col gap-2">
-              <Label htmlFor="vinculo-nome">
-                Seu nome <Obrigatorio />
-              </Label>
-              <Input
-                id="vinculo-nome"
-                value={nome}
-                onChange={(e) => setNome(e.target.value)}
-                required
-              />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="vinculo-relacao">
-                Relação com a criança <Obrigatorio />
-              </Label>
-              <Sugestoes id="vinculo-relacao-sugestoes" opcoes={SUGESTOES_RELACAO} />
-              <Input
-                list="vinculo-relacao-sugestoes"
+              <FormField
+                rotulo="Relação com a criança"
                 id="vinculo-relacao"
-                value={tipoRelacao}
-                onChange={(e) => setTipoRelacao(e.target.value)}
-                required
-              />
+                obrigatorio
+                icone={UsersIcon}
+              >
+                <Input
+                  list="vinculo-relacao-sugestoes"
+                  value={tipoRelacao}
+                  onChange={(e) => setTipoRelacao(e.target.value)}
+                />
+              </FormField>
+              <Sugestoes id="vinculo-relacao-sugestoes" opcoes={SUGESTOES_RELACAO} />
             </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="vinculo-telefone">Telefone (opcional)</Label>
+            <FormField
+              rotulo="Telefone (opcional)"
+              id="vinculo-telefone"
+              icone={PhoneIcon}
+            >
               <Input
-                id="vinculo-telefone"
                 type="tel"
                 inputMode="tel"
                 autoComplete="tel"
@@ -549,7 +578,7 @@ function SolicitarVinculo({ onSolicitado }: { onSolicitado: () => void }) {
                 value={telefone}
                 onChange={(e) => setTelefone(e.target.value)}
               />
-            </div>
+            </FormField>
             <Button
               type="submit"
               disabled={enviando || !nome || !tipoRelacao}
@@ -560,24 +589,31 @@ function SolicitarVinculo({ onSolicitado }: { onSolicitado: () => void }) {
           </form>
         ) : (
           <>
-            <form onSubmit={buscar} className="flex flex-col gap-2 sm:flex-row sm:items-end">
-              <div className="flex flex-1 flex-col gap-2">
-                <Label htmlFor="vinculo-busca">Nome do participante</Label>
+            <form
+              onSubmit={buscar}
+              role="search"
+              className="flex flex-col gap-3 sm:flex-row sm:items-start"
+            >
+              <FormField
+                rotulo="Nome do participante"
+                id="vinculo-busca"
+                icone={SearchIcon}
+                className="flex-1"
+              >
                 <Input
-                  id="vinculo-busca"
                   value={termo}
                   onChange={(e) => setTermo(e.target.value)}
                   placeholder="Ex.: Ana Clara"
                 />
-              </div>
-              <Button type="submit" disabled={buscando || !termo.trim()}>
+              </FormField>
+              <Button type="submit" disabled={buscando || !termo.trim()} className="sm:mt-7">
                 <SearchIcon className="size-4" aria-hidden="true" />
                 {buscando ? 'Buscando…' : 'Buscar'}
               </Button>
             </form>
 
             {buscou && resultados.length === 0 && (
-              <p className="text-sm text-muted-foreground">Nenhum participante encontrado.</p>
+              <EmptyState icone={SearchIcon} titulo="Nenhum participante encontrado." />
             )}
             {resultados.length > 0 && (
               <ul className="flex flex-col divide-y rounded-lg border">
@@ -586,7 +622,7 @@ function SolicitarVinculo({ onSolicitado }: { onSolicitado: () => void }) {
                     <button
                       type="button"
                       onClick={() => setEscolhido(p)}
-                      className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-muted/50"
+                      className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 px-3 py-2 text-left transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
                     >
                       <span className="font-medium">{p.nome}</span>
                       {p.matricula && (
@@ -599,7 +635,7 @@ function SolicitarVinculo({ onSolicitado }: { onSolicitado: () => void }) {
             )}
           </>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </SectionCard>
   )
 }

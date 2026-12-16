@@ -1,25 +1,23 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { MailPlusIcon, UsersIcon } from 'lucide-react'
+import { KeyRoundIcon, MailIcon, UserPlusIcon, UsersIcon, UsersRoundIcon } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { api } from '../api/client'
 import { lerErro } from '../api/erro'
 import { cabecalhos, type ContextoAtuacao, type Usuario } from '../api/sessao'
+import { CelulaPessoa } from '../components/CelulaPessoa'
 import { ConfirmarAcao } from '../components/ConfirmarAcao'
-import { EstadoTabela } from '../components/EstadoTabela'
+import { FormField } from '../components/FormField'
 import { Obrigatorio } from '../components/Obrigatorio'
+import { PageHeader } from '../components/PageHeader'
+import { RodapeAcoes } from '../components/RodapeAcoes'
+import { SectionCard } from '../components/SectionCard'
+import { StatusBadge } from '../components/StatusBadge'
+import { TabelaResponsiva, type ColunaTabela } from '../components/TabelaResponsiva'
 import { PAPEIS_CONHECIDOS, PAPEIS_SO_EBI, rotuloPapel, rotuloStatus, rotuloTipoEscopo } from '@/lib/formatos'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
+import { CampoComIcone, Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
   Select,
@@ -28,14 +26,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
 
 interface Convite {
   id?: string
@@ -121,90 +111,123 @@ export function Equipe() {
 
   const podeConvidar = email.trim() !== '' && papel !== '' && escopoId.trim() !== ''
 
+  const colunasUsuarios: ColunaTabela<Usuario>[] = [
+    {
+      chave: 'nome',
+      rotulo: 'Nome',
+      principal: true,
+      conteudo: (u) => <CelulaPessoa nome={u.nome ?? '—'} />,
+    },
+    {
+      chave: 'email',
+      rotulo: 'E-mail',
+      conteudo: (u) => <span className="break-all">{u.email}</span>,
+    },
+    {
+      chave: 'status',
+      rotulo: 'Status',
+      conteudo: (u) => (
+        <StatusBadge estado={u.status ?? ''}>{rotuloStatus(u.status)}</StatusBadge>
+      ),
+    },
+  ]
+
+  const colunasConvites: ColunaTabela<Convite>[] = [
+    {
+      chave: 'convite',
+      rotulo: 'Convite',
+      principal: true,
+      conteudo: (c) => (
+        <div className="flex flex-col gap-0.5">
+          <span className="break-all">{c.email}</span>
+          <span className="text-xs font-normal text-muted-foreground">
+            {rotuloPapel(c.papel)} · {rotuloTipoEscopo(c.tipo_escopo)}{' '}
+            <code title={c.escopo_id}>{c.escopo_id?.slice(-6)}</code>
+          </span>
+        </div>
+      ),
+    },
+    {
+      chave: 'acoes',
+      rotulo: 'Ações',
+      acao: true,
+      conteudo: (c) => (
+        <ConfirmarAcao
+          titulo="Cancelar este convite?"
+          descricao={`O link enviado para ${c.email ?? 'esta pessoa'} deixará de funcionar.`}
+          rotuloConfirmar="Cancelar convite"
+          onConfirmar={() => (c.id ? cancelarConvite(c.id) : undefined)}
+        >
+          <Button type="button" variant="outline" size="sm" className="min-h-11">
+            Cancelar
+          </Button>
+        </ConfirmarAcao>
+      ),
+    },
+  ]
+
   return (
-    <section className="mx-auto flex max-w-4xl flex-col gap-6">
+    <section className="mx-auto flex w-full max-w-5xl flex-col gap-6">
+      <PageHeader
+        preTitulo="Administração"
+        descricao="Quem tem acesso neste escopo, os convites enviados e a criação de novos acessos."
+      />
+
       {erro && (
         <Alert variant="destructive" role="alert">
           <AlertDescription>{erro}</AlertDescription>
         </Alert>
       )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <UsersIcon className="size-5" aria-hidden="true" />
-            Usuários
-          </CardTitle>
-          <CardDescription>Pessoas com acesso no escopo de atuação atual.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Table data-testid="usuarios">
-            <TableHeader>
-              <TableRow>
-                <TableHead>Nome</TableHead>
-                <TableHead className="hidden sm:table-cell">E-mail</TableHead>
-                <TableHead>Status</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              <EstadoTabela
-                colunas={3}
-                carregando={carregando}
-                vazio={usuarios.length === 0}
-                mensagemVazio="Nenhum usuário neste escopo."
-              />
-              {usuarios.map((u) => (
-                <TableRow key={u.id}>
-                  <TableCell className="font-medium whitespace-normal">
-                    {u.nome}
-                    <span className="block text-xs font-normal text-muted-foreground sm:hidden">
-                      {u.email}
-                    </span>
-                  </TableCell>
-                  <TableCell className="hidden sm:table-cell">{u.email}</TableCell>
-                  <TableCell>
-                    <Badge variant={u.status === 'ativo' ? 'secondary' : 'outline'}>
-                      {rotuloStatus(u.status)}
-                    </Badge>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+      <SectionCard
+        titulo="Usuários"
+        descricao="Pessoas com acesso no escopo de atuação atual."
+        icone={UsersIcon}
+        tom="admin"
+      >
+        <TabelaResponsiva
+          colunas={colunasUsuarios}
+          itens={usuarios}
+          carregando={carregando}
+          mensagemVazio="Nenhum usuário neste escopo."
+          testid="usuarios"
+          rotulo="Usuários do escopo"
+        />
+      </SectionCard>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <MailPlusIcon className="size-5" aria-hidden="true" />
-            Convidar
-          </CardTitle>
-          <CardDescription>
+      <SectionCard
+        titulo="Convidar"
+        descricao={
+          <>
             A pessoa recebe um e-mail com o link para criar o acesso. Campos com{' '}
             <Obrigatorio /> são obrigatórios.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <form onSubmit={convidar} noValidate className="grid gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-2 sm:col-span-2">
-              <Label htmlFor="convite-email">
-                E-mail <Obrigatorio />
-              </Label>
-              <Input
-                id="convite-email"
-                type="email"
-                autoComplete="off"
-                placeholder="nome@exemplo.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-              />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="convite-papel">
-                Papel <Obrigatorio />
-              </Label>
+          </>
+        }
+        icone={UserPlusIcon}
+        tom="admin"
+      >
+        <form onSubmit={convidar} noValidate className="grid min-w-0 gap-4 sm:grid-cols-2">
+          <FormField
+            rotulo="E-mail"
+            id="convite-email"
+            obrigatorio
+            icone={MailIcon}
+            className="sm:col-span-2"
+          >
+            <Input
+              type="email"
+              autoComplete="off"
+              placeholder="nome@exemplo.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+          </FormField>
+          <div className="flex min-w-0 flex-col gap-2">
+            <Label htmlFor="convite-papel">
+              Papel <Obrigatorio />
+            </Label>
+            <CampoComIcone icone={UsersRoundIcon}>
               <Select
                 value={papel}
                 onValueChange={(v) => {
@@ -225,11 +248,13 @@ export function Equipe() {
                   ))}
                 </SelectContent>
               </Select>
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="convite-escopo-tipo">
-                Tipo de escopo <Obrigatorio />
-              </Label>
+            </CampoComIcone>
+          </div>
+          <div className="flex min-w-0 flex-col gap-2">
+            <Label htmlFor="convite-escopo-tipo">
+              Tipo de escopo <Obrigatorio />
+            </Label>
+            <CampoComIcone icone={UsersIcon}>
               <Select
                 value={tipoEscopo}
                 onValueChange={(v) => setTipoEscopo(v as TipoEscopo)}
@@ -246,87 +271,52 @@ export function Equipe() {
                   ))}
                 </SelectContent>
               </Select>
-            </div>
-            <div className="flex flex-col gap-2 sm:col-span-2">
-              <Label htmlFor="convite-escopo-id">
-                ID do escopo <Obrigatorio />
-              </Label>
-              <Input
-                id="convite-escopo-id"
-                value={escopoId}
-                onChange={(e) => setEscopoId(e.target.value)}
-                aria-describedby="convite-escopo-id-ajuda"
-                autoComplete="off"
-                spellCheck={false}
-                className="font-mono"
-                required
-              />
-              <p id="convite-escopo-id-ajuda" className="text-xs text-muted-foreground">
-                {PAPEIS_SO_EBI.includes(papel)
-                  ? 'Identificador da EBI que esta pessoa vai coordenar.'
-                  : `Identificador da ${rotuloTipoEscopo(tipoEscopo).toLowerCase()} onde a pessoa vai atuar.`}
-              </p>
-            </div>
-            <Button
-              type="submit"
-              disabled={enviando || !podeConvidar}
-              className="sm:col-span-2 sm:justify-self-start"
-            >
+            </CampoComIcone>
+          </div>
+          <FormField
+            rotulo="ID do escopo"
+            id="convite-escopo-id"
+            obrigatorio
+            icone={KeyRoundIcon}
+            className="sm:col-span-2"
+            ajuda={
+              PAPEIS_SO_EBI.includes(papel)
+                ? 'Identificador da EBI que esta pessoa vai coordenar.'
+                : `Identificador da ${rotuloTipoEscopo(tipoEscopo).toLowerCase()} onde a pessoa vai atuar.`
+            }
+          >
+            <Input
+              value={escopoId}
+              onChange={(e) => setEscopoId(e.target.value)}
+              autoComplete="off"
+              spellCheck={false}
+              className="font-mono"
+              required
+            />
+          </FormField>
+          <RodapeAcoes className="sm:col-span-2" carregando={enviando}>
+            <Button type="submit" disabled={enviando || !podeConvidar}>
               {enviando ? 'Enviando…' : 'Enviar convite'}
             </Button>
-          </form>
-        </CardContent>
-      </Card>
+          </RodapeAcoes>
+        </form>
+      </SectionCard>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Convites pendentes</CardTitle>
-          <CardDescription>Convites enviados que ainda não foram aceitos.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Table data-testid="convites">
-            <TableHeader>
-              <TableRow>
-                <TableHead>Convite</TableHead>
-                <TableHead className="text-right">
-                  <span className="sr-only">Ações</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              <EstadoTabela
-                colunas={2}
-                carregando={carregando}
-                vazio={convites.length === 0}
-                mensagemVazio="Nenhum convite pendente."
-              />
-              {convites.map((c) => (
-                <TableRow key={c.id}>
-                  <TableCell className="whitespace-normal">
-                    <span className="block font-medium">{c.email}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {rotuloPapel(c.papel)} · {rotuloTipoEscopo(c.tipo_escopo)}{' '}
-                      <code title={c.escopo_id}>{c.escopo_id?.slice(-6)}</code>
-                    </span>
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <ConfirmarAcao
-                      titulo="Cancelar este convite?"
-                      descricao={`O link enviado para ${c.email ?? 'esta pessoa'} deixará de funcionar.`}
-                      rotuloConfirmar="Cancelar convite"
-                      onConfirmar={() => (c.id ? cancelarConvite(c.id) : undefined)}
-                    >
-                      <Button type="button" variant="outline" size="sm">
-                        Cancelar
-                      </Button>
-                    </ConfirmarAcao>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+      <SectionCard
+        titulo="Convites pendentes"
+        descricao="Convites enviados que ainda não foram aceitos."
+        icone={MailIcon}
+        tom="admin"
+      >
+        <TabelaResponsiva
+          colunas={colunasConvites}
+          itens={convites}
+          carregando={carregando}
+          mensagemVazio="Nenhum convite pendente."
+          testid="convites"
+          rotulo="Convites pendentes"
+        />
+      </SectionCard>
     </section>
   )
 }

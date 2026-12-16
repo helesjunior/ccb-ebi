@@ -1,4 +1,11 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
+import {
+  CalendarIcon,
+  ChurchIcon,
+  ClipboardListIcon,
+  UserIcon,
+  UserRoundIcon,
+} from 'lucide-react'
 import { toast } from 'sonner'
 
 import { api } from '../api/client'
@@ -6,6 +13,7 @@ import { lerErro } from '../api/erro'
 import { cabecalhos } from '../api/sessao'
 import type { components } from '../api/schema'
 import type { Participante } from './FormularioParticipante'
+import { FormField } from './FormField'
 import { hojeIso } from '@/lib/formatos'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -19,7 +27,6 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 
 type Correcao = components['schemas']['CorrecaoParticipanteInput']
 
@@ -102,27 +109,27 @@ export function CorrigirParticipante({
           <DialogDescription>Altere só o que estiver errado e informe o motivo.</DialogDescription>
         </DialogHeader>
         <form onSubmit={enviar} noValidate className="flex flex-col gap-4">
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="correcao-nome">Nome completo</Label>
-            <Input id="correcao-nome" autoComplete="off" value={dados.nome} onChange={campo('nome')} maxLength={255} required disabled={enviando} />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="correcao-nome-social">Nome social (opcional)</Label>
-            <Input id="correcao-nome-social" value={dados.nome_social} onChange={campo('nome_social')} maxLength={255} disabled={enviando} />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="correcao-nascimento">Data de nascimento</Label>
-            <Input id="correcao-nascimento" type="date" max={hojeIso()} value={dados.data_nascimento} onChange={campo('data_nascimento')} required disabled={enviando} />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="correcao-igreja">Igreja de referência (opcional)</Label>
-            <Input id="correcao-igreja" value={dados.igreja_referencia_id} onChange={campo('igreja_referencia_id')} disabled={enviando} />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="correcao-motivo">Motivo da correção (3 a 255 caracteres)</Label>
-            <Input id="correcao-motivo" value={motivo} onChange={(e) => setMotivo(e.target.value)} minLength={3} maxLength={255} required disabled={enviando} />
-          </div>
-          {erro && <Alert variant="destructive" role="alert"><AlertDescription>{erro}</AlertDescription></Alert>}
+          <FormField rotulo="Nome completo" id="correcao-nome" icone={UserIcon}>
+            <Input autoComplete="off" value={dados.nome} onChange={campo('nome')} maxLength={255} required disabled={enviando} />
+          </FormField>
+          <FormField rotulo="Nome social (opcional)" id="correcao-nome-social" icone={UserRoundIcon}>
+            <Input value={dados.nome_social} onChange={campo('nome_social')} maxLength={255} disabled={enviando} />
+          </FormField>
+          <FormField rotulo="Data de nascimento" id="correcao-nascimento" icone={CalendarIcon}>
+            <Input type="date" max={hojeIso()} value={dados.data_nascimento} onChange={campo('data_nascimento')} required disabled={enviando} />
+          </FormField>
+          <FormField rotulo="Igreja de referência (opcional)" id="correcao-igreja" icone={ChurchIcon}>
+            <Input value={dados.igreja_referencia_id} onChange={campo('igreja_referencia_id')} disabled={enviando} />
+          </FormField>
+          <FormField
+            rotulo="Motivo da correção (3 a 255 caracteres)"
+            id="correcao-motivo"
+            ajuda="O motivo fica registrado na auditoria."
+            icone={ClipboardListIcon}
+          >
+            <Input value={motivo} onChange={(e) => setMotivo(e.target.value)} minLength={3} maxLength={255} required disabled={enviando} />
+          </FormField>
+          {erro && <Alert variant="destructive"><AlertDescription>{erro}</AlertDescription></Alert>}
           <DialogFooter>
             <Button type="button" variant="outline" disabled={enviando} onClick={() => setAberto(false)}>Voltar</Button>
             <Button type="submit" disabled={enviando || mudou.length === 0 || !motivoValido}>

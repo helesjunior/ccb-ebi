@@ -1,4 +1,17 @@
 import { useEffect, useState } from 'react'
+import {
+  CalendarIcon,
+  ChurchIcon,
+  ClipboardCheckIcon,
+  ClipboardListIcon,
+  FileSearchIcon,
+  PlusIcon,
+  UserMinusIcon,
+  UserPlusIcon,
+  UsersIcon,
+  UsersRoundIcon,
+  WrenchIcon,
+} from 'lucide-react'
 import { toast } from 'sonner'
 
 import { api } from '../api/client'
@@ -28,42 +41,32 @@ import {
   type MembroDaEquipe,
   type VagaEscala,
 } from '../api/escalas'
-import { ConfirmarAcao } from '../components/ConfirmarAcao'
-import { EstadoTabela } from '../components/EstadoTabela'
+import { CelulaPessoa } from '../components/CelulaPessoa'
+import { FormField } from '../components/FormField'
+import { PageHeader } from '../components/PageHeader'
+import { SectionCard } from '../components/SectionCard'
+import { StatusBadge } from '../components/StatusBadge'
+import { TabelaResponsiva, type ColunaTabela } from '../components/TabelaResponsiva'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
+import { CampoComIcone, Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from '@/components/ui/table'
-import { formatarData, formatarHora, hojeIso, rotuloSituacaoEscala, rotuloSituacaoMembro, rotuloStatusOferta, rotuloStatusVaga, rotuloTipoVaga } from '@/lib/formatos'
+import { formatarData, formatarHora, hojeIso, rotuloSituacaoMembro } from '@/lib/formatos'
+
+import { CartaoDaEscala } from './escalas/CartaoDaEscala'
+import { CopiaDeOutraSessao } from './escalas/CopiaDeOutraSessao'
+import { SITUACOES } from './escalas/situacoes'
+import { TrocasPendentes } from './escalas/TrocasPendentes'
+import { VagasDaEscala } from './escalas/VagasDaEscala'
+import { VagasDoEbi } from './escalas/VagasDoEbi'
 
 type Escala = components['schemas']['Escala']
+type EscalaMembro = components['schemas']['EscalaMembro']
 type EscalaResumo = components['schemas']['EscalaResumo']
 type TrocaEscala = components['schemas']['TrocaEscala']
-
-/** Situação da sessão na lista, em palavra que a tela mostra. */
-const SITUACOES: Record<string, string> = {
-  sem_escala: 'Sem escala',
-  cancelada: 'Sessão cancelada',
-  abaixo_do_minimo: 'Abaixo do mínimo',
-  aguardando_aprovacao: 'Aguardando aprovação',
-  aprovada: 'Aprovada',
-}
-
-const SITUACOES_TROCA: Record<string, string> = {
-  pendente: 'Pendente',
-  aprovada: 'Aprovada',
-  recusada: 'Recusada',
-  cancelada: 'Cancelada',
-  expirada: 'Expirada',
-}
 
 /** Data local no formato do `<input type="date">`, deslocada em dias. */
 function deslocarDias(dias: number) {
@@ -117,17 +120,6 @@ function impactosDoDesfazer(escala: Escala, trocasPendentes: number | null): str
   }
   const textoTrocas = `${trocasPendentes} ${trocasPendentes === 1 ? 'troca pendente' : 'trocas pendentes'}`
   return `Isto remove ${textoPessoas}, ${textoTrocas} e ${textoVagas} desta escala. Não dá para desfazer.`
-}
-
-/** Reduz a equipe mínima sem depender do formato livre do contrato. */
-function textoEquipeMinima(escala: Escala | undefined): string {
-  const minima = escala?.equipe_minima as Record<string, unknown> | undefined
-  if (!minima) return '—'
-  const coordenadoras = Number(minima.coordenadoras_escaladas ?? 0)
-  const necessarias = Number(minima.coordenadoras_necessarias ?? 0)
-  const auxiliares = Number(minima.auxiliares_escalados ?? 0)
-  const necessarios = Number(minima.auxiliares_necessarios ?? 0)
-  return `${coordenadoras}/${necessarias} coord. · ${auxiliares}/${necessarios} aux.`
 }
 
 /**
@@ -524,67 +516,167 @@ export function Escalas({
 
   const resumoDaSessao = resumos.find((r) => r.sessao_id === sessaoAberta)
 
-  return (
-    <section className="mx-auto flex max-w-5xl flex-col gap-6">
-      {erro && <Alert variant="destructive" role="alert"><AlertDescription>{erro}</AlertDescription></Alert>}
-      <Card>
-        <CardHeader><CardTitle>Escalas</CardTitle><CardDescription>Equipe de cada sessão e a cobertura do período.</CardDescription></CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="escalas-ebi">EBI</Label>
-              <Select value={ebiId} onValueChange={setEbiId} disabled={ebis.length === 0 || enviando}>
-                <SelectTrigger id="escalas-ebi" className="w-full"><SelectValue placeholder="Selecione um EBI" /></SelectTrigger>
-                <SelectContent>
-                  {ebis.filter((ebi) => ebi.id).map((ebi) => (
-                    <SelectItem key={ebi.id} value={ebi.id!}>{ebi.nome} — {ebi.igreja_nome}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="escalas-inicio">De</Label>
-              <Input id="escalas-inicio" type="date" value={inicio} max={fim || undefined} onChange={(e) => setInicio(e.target.value)} />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="escalas-fim">Até</Label>
-              <Input id="escalas-fim" type="date" value={fim} min={inicio || undefined} onChange={(e) => setFim(e.target.value)} />
-            </div>
+  const colunasSessoes: ColunaTabela<EscalaResumo>[] = [
+    {
+      chave: 'sessao',
+      rotulo: 'Sessão',
+      principal: true,
+      conteudo: (r) =>
+        `${formatarData(r.inicio_previsto)} ${formatarHora(r.inicio_previsto)} – ${formatarHora(r.fim_previsto)}`,
+    },
+    {
+      chave: 'situacao',
+      rotulo: 'Situação',
+      conteudo: (r) => (
+        <StatusBadge estado={r.situacao ?? ''}>
+          {SITUACOES[r.situacao ?? ''] ?? r.situacao ?? '—'}
+        </StatusBadge>
+      ),
+    },
+    {
+      chave: 'equipe',
+      rotulo: 'Equipe',
+      conteudo: (r) => `${r.membros ?? 0} (${r.confirmados ?? 0} confirmados)`,
+    },
+    {
+      chave: 'acoes',
+      rotulo: 'Ações',
+      acao: true,
+      conteudo: (r) => (
+        <Button type="button" variant="outline" size="sm" disabled={enviando} onClick={() => void abrir(r.sessao_id!)}>
+          {r.escala_id ? <FileSearchIcon aria-hidden="true" /> : <WrenchIcon aria-hidden="true" />}
+          {r.escala_id ? 'Detalhe' : 'Montar'}
+        </Button>
+      ),
+    },
+  ]
+
+  const colunasMembros: ColunaTabela<EscalaMembro>[] = [
+    {
+      chave: 'pessoa',
+      rotulo: 'Pessoa',
+      principal: true,
+      conteudo: (membro) => <CelulaPessoa nome={membro.nome ?? '—'} />,
+    },
+    {
+      chave: 'funcao',
+      rotulo: 'Função',
+      conteudo: (membro) => (membro.funcao === 'coordenadora' ? 'Coordenação' : 'Auxiliar'),
+    },
+    {
+      chave: 'situacao',
+      rotulo: 'Situação',
+      conteudo: (membro) => (
+        <StatusBadge estado={membro.status ?? ''}>{rotuloSituacaoMembro(membro.status)}</StatusBadge>
+      ),
+    },
+    {
+      chave: 'conflitos',
+      rotulo: 'Conflitos',
+      conteudo: (membro) =>
+        (membro.conflitos ?? []).length === 0 ? (
+          '—'
+        ) : (
+          <div className="flex flex-col gap-1">
+            {(membro.conflitos ?? []).map((c) => (
+              <p key={`${c.inicio}-${c.fim}`} className="text-xs text-muted-foreground">
+                {formatarData(c.inicio)} {formatarHora(c.inicio)} – {formatarHora(c.fim)}
+                {c.sessao_id === null && ' (outra igreja)'}
+                {c.sessao_id !== null && c.ebi_nome && ` (${c.ebi_nome})`}
+              </p>
+            ))}
           </div>
-          <Table>
-            <TableHeader><TableRow>
-              <TableHead>Sessão</TableHead><TableHead>Situação</TableHead><TableHead>Equipe</TableHead><TableHead>Ações</TableHead>
-            </TableRow></TableHeader>
-            <TableBody>
-              <EstadoTabela colunas={4} carregando={carregando} vazio={resumos.length === 0} mensagemVazio="Nenhuma sessão neste período." />
-              {resumos.map((r) => (
-                <TableRow key={r.sessao_id}>
-                  <TableCell className="whitespace-normal">
-                    {formatarData(r.inicio_previsto)} {formatarHora(r.inicio_previsto)} – {formatarHora(r.fim_previsto)}
-                  </TableCell>
-                  <TableCell className="whitespace-normal">{SITUACOES[r.situacao ?? ''] ?? r.situacao ?? '—'}</TableCell>
-                  <TableCell>{r.membros ?? 0} ({r.confirmados ?? 0} confirmados)</TableCell>
-                  <TableCell>
-                    <Button type="button" variant="outline" size="sm" disabled={enviando} onClick={() => void abrir(r.sessao_id!)}>
-                      {r.escala_id ? 'Detalhe' : 'Montar'}
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+        ),
+    },
+    {
+      chave: 'acoes',
+      rotulo: 'Ações',
+      acao: true,
+      conteudo: (membro) =>
+        podeGerir && membro.status !== 'substituido' && membro.id ? (
+          <Button type="button" variant="outline" size="sm" disabled={enviando} onClick={() => void retirar(membro.id!)}>
+            <UserMinusIcon aria-hidden="true" />
+            Retirar
+          </Button>
+        ) : null,
+    },
+  ]
+
+  const impactosDesfazer = escala ? impactosDoDesfazer(escala, trocasPendentesDaEscala) : null
+
+  return (
+    <section className="mx-auto flex w-full max-w-5xl flex-col gap-6">
+      <PageHeader
+        preTitulo="Sessões e escalas"
+        descricao="Monte a equipe de cada sessão e acompanhe a cobertura do período."
+      />
+      {erro && (
+        <Alert variant="destructive" role="alert">
+          <AlertDescription>{erro}</AlertDescription>
+        </Alert>
+      )}
+
+      <SectionCard
+        titulo="Escalas"
+        descricao="Equipe de cada sessão e a cobertura do período."
+        icone={ClipboardListIcon}
+      >
+        <div className="flex flex-col gap-4">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="flex min-w-0 flex-col gap-2">
+              <Label htmlFor="escalas-ebi">EBI</Label>
+              <CampoComIcone icone={ChurchIcon}>
+                <Select value={ebiId} onValueChange={setEbiId} disabled={ebis.length === 0 || enviando}>
+                  <SelectTrigger id="escalas-ebi" className="w-full">
+                    <SelectValue placeholder="Selecione um EBI" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {ebis.filter((ebi) => ebi.id).map((ebi) => (
+                      <SelectItem key={ebi.id} value={ebi.id!}>
+                        {ebi.nome} — {ebi.igreja_nome}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </CampoComIcone>
+            </div>
+            <FormField rotulo="De" id="escalas-inicio" icone={CalendarIcon} className="min-w-0">
+              <Input
+                type="date"
+                value={inicio}
+                max={fim || undefined}
+                onChange={(e) => setInicio(e.target.value)}
+              />
+            </FormField>
+            <FormField rotulo="Até" id="escalas-fim" icone={CalendarIcon} className="min-w-0">
+              <Input
+                type="date"
+                value={fim}
+                min={inicio || undefined}
+                onChange={(e) => setFim(e.target.value)}
+              />
+            </FormField>
+          </div>
+          <TabelaResponsiva
+            colunas={colunasSessoes}
+            itens={resumos}
+            carregando={carregando}
+            mensagemVazio="Nenhuma sessão neste período."
+          />
+        </div>
+      </SectionCard>
 
       {sessaoAberta && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Escala da sessão</CardTitle>
-            <CardDescription>
-              {resumoDaSessao ? `${formatarData(resumoDaSessao.inicio_previsto)} — ${SITUACOES[resumoDaSessao.situacao ?? ''] ?? ''}` : 'Detalhe'}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
+        <SectionCard
+          titulo="Escala da sessão"
+          icone={ClipboardCheckIcon}
+          descricao={
+            resumoDaSessao
+              ? `${formatarData(resumoDaSessao.inicio_previsto)} — ${SITUACOES[resumoDaSessao.situacao ?? ''] ?? ''}`
+              : 'Detalhe'
+          }
+        >
+          <div className="flex flex-col gap-4">
             {!escala && podeGerir && (
               <>
                 <div className="flex flex-wrap items-end gap-3">
@@ -592,316 +684,126 @@ export function Escalas({
                     && equipesDisponiveis.length > 0 && (
                     <div className="flex flex-col gap-2">
                       <Label htmlFor="escala-equipe">Equipe que monta esta escala</Label>
-                      <Select value={equipeEscolhida} onValueChange={setEquipeEscolhida}>
-                        <SelectTrigger id="escala-equipe" className="w-full"><SelectValue placeholder="Escolha a coordenadora" /></SelectTrigger>
-                        <SelectContent>
-                          {equipesDisponiveis.map((e) => (
-                            <SelectItem key={e.id} value={e.id ?? ''}>{e.coordenadora_nome || e.coordenadora_id || 'Coordenadora'}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <CampoComIcone icone={UsersRoundIcon}>
+                        <Select value={equipeEscolhida} onValueChange={setEquipeEscolhida}>
+                          <SelectTrigger id="escala-equipe" className="w-full">
+                            <SelectValue placeholder="Escolha a coordenadora" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {equipesDisponiveis.map((e) => (
+                              <SelectItem key={e.id} value={e.id ?? ''}>
+                                {e.coordenadora_nome || e.coordenadora_id || 'Coordenadora'}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </CampoComIcone>
                       <p className="text-xs text-muted-foreground">A dona desta equipe é quem escolhe quem preenche a vaga.</p>
                     </div>
                   )}
-                  <div className="flex flex-col gap-2">
-                    <Label htmlFor="escala-estimativa">Estimativa de participantes</Label>
-                    <Input id="escala-estimativa" type="number" min="0" step="1" value={novaEstimativa} onChange={(e) => setNovaEstimativa(e.target.value)} />
-                  </div>
-                  <Button type="button" disabled={enviando || novaEstimativa === ''} onClick={() => void criar()}>Criar escala</Button>
+                  <FormField rotulo="Estimativa de participantes" id="escala-estimativa" icone={UsersIcon}>
+                    <Input
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={novaEstimativa}
+                      onChange={(e) => setNovaEstimativa(e.target.value)}
+                    />
+                  </FormField>
+                  <Button type="button" disabled={enviando || novaEstimativa === ''} onClick={() => void criar()}>
+                    <PlusIcon aria-hidden="true" />
+                    Criar escala
+                  </Button>
                 </div>
-                {candidatas.length > 0 && (
-                  <div className="flex flex-wrap items-end gap-3 border-t pt-4">
-                    {!copiandoAberto ? (
-                      <Button type="button" variant="outline" disabled={enviando} onClick={() => setCopiandoAberto(true)}>
-                        Copiar de outra sessão
-                      </Button>
-                    ) : (
-                      <>
-                        <div className="flex flex-col gap-2">
-                          <Label htmlFor="escala-origem">Copiar de</Label>
-                          <Select value={origemEscolhida} onValueChange={setOrigemEscolhida} disabled={copiando}>
-                            <SelectTrigger id="escala-origem" className="w-full"><SelectValue placeholder="Escolha a sessão" /></SelectTrigger>
-                            <SelectContent>
-                              {candidatas.map((c) => (
-                                <SelectItem key={c.escala_id ?? ''} value={c.escala_id!}>
-                                  {formatarData(c.inicio_previsto)} {formatarHora(c.inicio_previsto)} — {SITUACOES[c.situacao ?? ''] ?? c.situacao ?? ''}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        </div>
-                        <Button type="button" disabled={copiando || !origemEscolhida} onClick={() => void copiar()}>Copiar escala</Button>
-                        <Button type="button" variant="ghost" disabled={copiando} onClick={() => setCopiandoAberto(false)}>Cancelar</Button>
-                      </>
-                    )}
-                  </div>
-                )}
+                <CopiaDeOutraSessao
+                  candidatas={candidatas}
+                  aberto={copiandoAberto}
+                  origem={origemEscolhida}
+                  copiando={copiando}
+                  enviando={enviando}
+                  aoAbrir={() => setCopiandoAberto(true)}
+                  aoMudarOrigem={setOrigemEscolhida}
+                  aoCopiar={() => void copiar()}
+                  aoCancelar={() => setCopiandoAberto(false)}
+                />
               </>
             )}
             {escala && (
               <>
-                <div className="flex flex-wrap items-center gap-3 text-sm">
-                  <Badge variant={escala.status === 'aprovada' ? 'secondary' : 'outline'}>{rotuloSituacaoEscala(escala.status)}</Badge>
-                  <span>Equipe mínima: {textoEquipeMinima(escala)}</span>
-                  <span className="text-muted-foreground">
-                    {(escala.equipe_minima as Record<string, unknown> | undefined)?.atingida ? 'Atingida' : 'Abaixo do mínimo'}
-                  </span>
-                </div>
-                {podeGerir && (
-                  <div className="flex flex-wrap items-end gap-3">
-                    <div className="flex flex-col gap-2">
-                      <Label htmlFor="escala-nova-estimativa">Estimativa</Label>
-                      <Input id="escala-nova-estimativa" type="number" min="0" step="1" value={novaEstimativa} onChange={(e) => setNovaEstimativa(e.target.value)} />
-                    </div>
-                    <Button type="button" variant="outline" disabled={enviando || novaEstimativa === ''} onClick={() => void salvarEstimativa()}>Salvar estimativa</Button>
-                    {podeAprovar && escala.status === 'prevista' && (
-                      <Button type="button" disabled={enviando} onClick={() => void aprovar()}>Aprovar</Button>
-                    )}
-                    {aceitaDesfazer(escala) && (
-                      <ConfirmarAcao
-                        titulo="Desfazer a escala?"
-                        descricao={impactosDoDesfazer(escala, trocasPendentesDaEscala)}
-                        rotuloConfirmar="Desfazer escala"
-                        onConfirmar={() => desfazer()}
-                      >
-                        <Button type="button" variant="destructive" disabled={enviando}>Desfazer escala</Button>
-                      </ConfirmarAcao>
-                    )}
-                  </div>
-                )}
-                <Table>
-                  <TableHeader><TableRow>
-                    <TableHead>Pessoa</TableHead><TableHead>Função</TableHead><TableHead>Situação</TableHead><TableHead>Conflitos</TableHead><TableHead>Ações</TableHead>
-                  </TableRow></TableHeader>
-                  <TableBody>
-                    {(escala.membros ?? []).map((membro) => (
-                      <TableRow key={membro.id}>
-                        <TableCell className="whitespace-normal">{membro.nome ?? '—'}</TableCell>
-                        <TableCell>{membro.funcao === 'coordenadora' ? 'Coordenação' : 'Auxiliar'}</TableCell>
-                        <TableCell>{rotuloSituacaoMembro(membro.status)}</TableCell>
-                        <TableCell className="whitespace-normal">
-                          {(membro.conflitos ?? []).length === 0 ? '—' : (membro.conflitos ?? []).map((c) => (
-                            <p key={`${c.inicio}-${c.fim}`} className="text-xs text-muted-foreground">
-                              {formatarData(c.inicio)} {formatarHora(c.inicio)} – {formatarHora(c.fim)}
-                              {c.sessao_id === null && ' (outra igreja)'}
-                              {c.sessao_id !== null && c.ebi_nome && ` (${c.ebi_nome})`}
-                            </p>
-                          ))}
-                        </TableCell>
-                        <TableCell>
-                          {podeGerir && membro.status !== 'substituido' && membro.id && (
-                            <Button type="button" variant="outline" size="sm" disabled={enviando} onClick={() => void retirar(membro.id!)}>Retirar</Button>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                <CartaoDaEscala
+                  escala={escala}
+                  podeGerir={podeGerir}
+                  podeAprovar={podeAprovar}
+                  enviando={enviando}
+                  estimativa={novaEstimativa}
+                  aoMudarEstimativa={setNovaEstimativa}
+                  aoSalvarEstimativa={() => void salvarEstimativa()}
+                  aoAprovar={() => void aprovar()}
+                  impactosDoDesfazer={aceitaDesfazer(escala) ? impactosDesfazer : null}
+                  aoDesfazer={() => void desfazer()}
+                />
+                <TabelaResponsiva
+                  colunas={colunasMembros}
+                  itens={escala.membros ?? []}
+                  mensagemVazio="Nenhum membro nesta escala."
+                />
                 {podeGerir && (
                   <div className="flex flex-wrap items-end gap-3">
                     <div className="flex flex-col gap-2">
                       <Label htmlFor="escala-membro">Incluir da equipe do EBI</Label>
-                      <Select value={novoMembro} onValueChange={setNovoMembro}>
-                        <SelectTrigger id="escala-membro" className="w-full"><SelectValue placeholder="Escolha a pessoa" /></SelectTrigger>
-                        <SelectContent>
-                          {equipe.map((pessoa) => (
-                            <SelectItem key={pessoa.usuario_id} value={pessoa.usuario_id}>{pessoa.nome}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <CampoComIcone icone={UserPlusIcon}>
+                        <Select value={novoMembro} onValueChange={setNovoMembro}>
+                          <SelectTrigger id="escala-membro" className="w-full">
+                            <SelectValue placeholder="Escolha a pessoa" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {equipe.map((pessoa) => (
+                              <SelectItem key={pessoa.usuario_id} value={pessoa.usuario_id}>{pessoa.nome}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </CampoComIcone>
                     </div>
-                    <Button type="button" variant="outline" disabled={enviando || !novoMembro} onClick={() => void incluir()}>Incluir</Button>
+                    <Button type="button" variant="outline" disabled={enviando || !novoMembro} onClick={() => void incluir()}>
+                      <UserPlusIcon aria-hidden="true" />
+                      Incluir
+                    </Button>
                   </div>
                 )}
 
                 {podeGerir && (
-                  <div className="flex flex-col gap-3 rounded-md border p-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-sm font-medium">Vagas desta escala</p>
-                      {!abrindoVaga && (
-                        <Button type="button" variant="outline" size="sm" disabled={enviando} onClick={() => setAbrindoVaga(true)}>
-                          Abrir vaga
-                        </Button>
-                      )}
-                    </div>
-
-                    {abrindoVaga && (
-                      <div className="flex flex-col gap-2">
-                        <Alert>
-                          <AlertDescription>
-                            A observação fica <strong>visível a todos os auxiliares do EBI</strong>. Não coloque dados de saúde nem
-                            outros dados sensíveis.
-                          </AlertDescription>
-                        </Alert>
-                        <div className="flex flex-col gap-2">
-                          <Label htmlFor="vaga-substitui">Quem falta (opcional)</Label>
-                          <Select value={vagaSubstitui} onValueChange={setVagaSubstitui}>
-                            <SelectTrigger id="vaga-substitui" className="w-full"><SelectValue placeholder="Acréscimo (ninguém faltou)" /></SelectTrigger>
-                            <SelectContent>
-                              {(escala.membros ?? [])
-                                .filter((m) => m.status !== 'substituido' && m.funcao === 'auxiliar' && m.id)
-                                .map((m) => (
-                                  <SelectItem key={m.id} value={m.id!}>{m.nome}</SelectItem>
-                                ))}
-                            </SelectContent>
-                          </Select>
-                          <p className="text-xs text-muted-foreground">
-                            Escolher alguém abre uma substituição: a pessoa entra no lugar dela quando a dona aceitar a oferta.
-                          </p>
-                        </div>
-                        <div className="flex flex-col gap-2">
-                          <Label htmlFor="vaga-observacao">Observação (opcional)</Label>
-                          <Input
-                            id="vaga-observacao"
-                            value={vagaObservacao}
-                            maxLength={280}
-                            onChange={(e) => setVagaObservacao(e.target.value)}
-                          />
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          <Button type="button" size="sm" disabled={enviando} onClick={() => void abrirVagaNaEscala()}>
-                            Confirmar vaga
-                          </Button>
-                          <Button type="button" variant="outline" size="sm" disabled={enviando} onClick={() => setAbrindoVaga(false)}>
-                            Cancelar
-                          </Button>
-                        </div>
-                      </div>
-                    )}
-
-                    {(escala.vagas ?? []).length === 0 ? (
-                      <p className="text-sm text-muted-foreground">Nenhuma vaga nesta escala.</p>
-                    ) : (
-                      (escala.vagas ?? []).map((vaga) => (
-                        <div key={vaga.id} className="flex flex-col gap-2 rounded-md border p-2">
-                          <div className="flex flex-wrap items-center gap-2 text-sm">
-                            <Badge variant="outline">{rotuloTipoVaga(vaga.tipo)}</Badge>
-                            <Badge variant={vaga.status === 'aberta' ? 'default' : 'secondary'}>{rotuloStatusVaga(vaga.status)}</Badge>
-                            {vaga.substituido_nome && <span>substitui {vaga.substituido_nome}</span>}
-                            {vaga.escolhido_nome && <span>· escolhida: {vaga.escolhido_nome}</span>}
-                            {vaga.status === 'aberta' && (
-                              <span className="text-muted-foreground">
-                                {vaga.ofertas_pendentes ?? 0} {(vaga.ofertas_pendentes ?? 0) === 1 ? 'oferta' : 'ofertas'}
-                              </span>
-                            )}
-                          </div>
-                          {vaga.observacao && <p className="text-sm text-muted-foreground">{vaga.observacao}</p>}
-                          {vaga.motivo_encerramento && (
-                            <p className="text-xs text-muted-foreground">Encerrada: {vaga.motivo_encerramento}</p>
-                          )}
-                          {vaga.status === 'aberta' && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              className="self-start"
-                              disabled={enviando}
-                              onClick={() => void cancelarVagaDaEscala(vaga.id!)}
-                            >
-                              Cancelar vaga
-                            </Button>
-                          )}
-                          {(vaga.ofertas ?? []).length > 0 && (
-                            <ul className="flex flex-col gap-1">
-                              {(vaga.ofertas ?? []).map((oferta) => (
-                                <li key={oferta.id} className="flex flex-wrap items-center gap-2 text-sm">
-                                  <span>{oferta.nome}</span>
-                                  <span className="text-xs text-muted-foreground">{rotuloStatusOferta(oferta.status)}</span>
-                                  {(oferta.conflitos ?? []).length > 0 && (
-                                    <span className="text-xs text-muted-foreground">
-                                      {oferta.conflitos?.length} conflito(s) de horário
-                                    </span>
-                                  )}
-                                  {vaga.status === 'aberta' && oferta.status === 'pendente' && escala.pode_escolher_oferta && (
-                                    <Button
-                                      type="button"
-                                      size="sm"
-                                      disabled={enviando}
-                                      onClick={() => void escolher(vaga.id!, oferta.id!)}
-                                    >
-                                      Escolher
-                                    </Button>
-                                  )}
-                                </li>
-                              ))}
-                            </ul>
-                          )}
-                        </div>
-                      ))
-                    )}
-                  </div>
+                  <VagasDaEscala
+                    escala={escala}
+                    enviando={enviando}
+                    formularioAberto={abrindoVaga}
+                    observacao={vagaObservacao}
+                    substitui={vagaSubstitui}
+                    aoMudarObservacao={setVagaObservacao}
+                    aoMudarSubstitui={setVagaSubstitui}
+                    aoAbrirFormulario={() => setAbrindoVaga(true)}
+                    aoFecharFormulario={() => setAbrindoVaga(false)}
+                    aoConfirmarVaga={() => void abrirVagaNaEscala()}
+                    aoCancelarVaga={(vagaId) => void cancelarVagaDaEscala(vagaId)}
+                    aoEscolherOferta={(vagaId, ofertaId) => void escolher(vagaId, ofertaId)}
+                  />
                 )}
               </>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </SectionCard>
       )}
 
-      {podeGerir && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Vagas do EBI</CardTitle>
-            <CardDescription>
-              Vagas abertas nas escalas deste EBI, a mais próxima primeiro. Quem se ofereceu aparece só na tela da
-              coordenadora dona da escala — aqui, apenas a contagem.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {vagasDoEbi.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Nenhuma vaga aberta no período.</p>
-            ) : (
-              <ul className="flex flex-col gap-2">
-                {vagasDoEbi.map((vaga) => (
-                  <li key={vaga.id} className="flex flex-wrap items-center gap-2 rounded-md border p-2 text-sm">
-                    <span className="font-medium">
-                      {formatarData(vaga.sessao?.inicio_previsto)} {formatarHora(vaga.sessao?.inicio_previsto)} – {formatarHora(vaga.sessao?.fim_previsto)}
-                    </span>
-                    <Badge variant="outline">{rotuloTipoVaga(vaga.tipo)}</Badge>
-                    {vaga.dona_nome && <span className="text-muted-foreground">· {vaga.dona_nome}</span>}
-                    <span className="text-muted-foreground">
-                      · {vaga.ofertas_pendentes ?? 0} {(vaga.ofertas_pendentes ?? 0) === 1 ? 'oferta' : 'ofertas'}
-                    </span>
-                    {vaga.escolhido_nome && <span>· escolhida: {vaga.escolhido_nome}</span>}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-      )}
+      {podeGerir && <VagasDoEbi vagas={vagasDoEbi} />}
 
       {podeAprovar && (
-        <Card>
-          <CardHeader><CardTitle>Trocas pendentes</CardTitle></CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            {trocas.length === 0 && <p className="text-sm text-muted-foreground">Nenhuma troca pendente.</p>}
-            {trocas.map((troca) => (
-              <div key={troca.id} className="flex flex-col gap-2 rounded-md border p-3">
-                <p className="text-sm">
-                  {troca.solicitante_nome ?? 'Solicitante'} pediu troca
-                  {troca.motivo ? `: ${troca.motivo}` : '.'}
-                  {troca.situacao === 'expirada' && ' (expirada)'}
-                </p>
-                <div className="flex flex-wrap items-end gap-3">
-                  <div className="flex flex-col gap-2">
-                    <Label htmlFor={`substituto-${troca.id}`}>Substituto</Label>
-                    <Select value={substituto[troca.id ?? ''] ?? ''} onValueChange={(v) => setSubstituto({ ...substituto, [troca.id!]: v })}>
-                      <SelectTrigger id={`substituto-${troca.id}`} className="w-full"><SelectValue placeholder="Escolha a pessoa" /></SelectTrigger>
-                      <SelectContent>
-                        {equipe.map((pessoa) => (
-                          <SelectItem key={pessoa.usuario_id} value={pessoa.usuario_id}>{pessoa.nome}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <Button type="button" size="sm" disabled={enviando} onClick={() => void decidir(troca, 'aprovar')}>Aprovar troca</Button>
-                  <Button type="button" variant="outline" size="sm" disabled={enviando} onClick={() => void decidir(troca, 'recusar')}>Recusar</Button>
-                </div>
-                <p className="text-xs text-muted-foreground">{SITUACOES_TROCA[troca.situacao ?? ''] ?? troca.situacao}</p>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
+        <TrocasPendentes
+          trocas={trocas}
+          equipe={equipe}
+          substituto={substituto}
+          enviando={enviando}
+          aoEscolherSubstituto={(trocaId, usuarioId) => setSubstituto({ ...substituto, [trocaId]: usuarioId })}
+          aoDecidir={(troca, decisao) => void decidir(troca, decisao)}
+        />
       )}
     </section>
   )

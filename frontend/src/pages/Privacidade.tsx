@@ -1,23 +1,21 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { ShieldCheckIcon } from 'lucide-react'
+import { ClipboardListIcon, InboxIcon, ListChecksIcon, ShieldCheckIcon } from 'lucide-react'
 
 import { api } from '../api/client'
 import { lerErro } from '../api/erro'
 import { ConfirmarAcao } from '../components/ConfirmarAcao'
+import { FormField } from '../components/FormField'
+import { PageHeader } from '../components/PageHeader'
+import { RodapeAcoes } from '../components/RodapeAcoes'
+import { SectionCard } from '../components/SectionCard'
+import { StatusBadge } from '../components/StatusBadge'
 import { formatarData, rotuloStatus } from '@/lib/formatos'
-import { Badge } from '@/components/ui/badge'
 import { toast } from 'sonner'
 import { cabecalhos } from '../api/sessao'
 import type { components } from '../api/schema'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
+import { CampoComIcone } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
   Select,
@@ -26,6 +24,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { Textarea } from '@/components/ui/textarea'
 
 type TermoVersao = components['schemas']['TermoVersao']
 type Manifestacao = components['schemas']['ManifestacaoPrivacidade']
@@ -138,73 +137,82 @@ export function Privacidade() {
   }
 
   return (
-    <section className="mx-auto flex max-w-3xl flex-col gap-6">
+    <section className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+      <PageHeader
+        preTitulo="Minha conta"
+        descricao="Termo vigente, seu consentimento e solicitações sobre os seus dados pessoais."
+      />
+
       {erro && (
         <Alert variant="destructive" role="alert">
           <AlertDescription>{erro}</AlertDescription>
         </Alert>
       )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <ShieldCheckIcon className="size-5" aria-hidden="true" />
-            Termo de cadastro
-          </CardTitle>
-          {termo && (
-            <CardDescription>
+      <SectionCard
+        titulo="Termo de cadastro"
+        icone={ShieldCheckIcon}
+        tom="conta"
+        descricao={
+          termo ? (
+            <>
               Versão {termo.versao ?? '—'} · base legal {termo.base_legal ?? '—'}
               {termo.vigente_em
                 ? ` · vigente desde ${formatarData(termo.vigente_em)}`
                 : ''}
-            </CardDescription>
-          )}
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4 text-sm">
-          {termo ? (
-            <div data-testid="termo-vigente" className="flex flex-col gap-2">
-              {textoTermo ? (
-                <section aria-labelledby="termo-texto-titulo">
-                  <h3 id="termo-texto-titulo" className="mb-1 font-medium">
-                    Texto do termo
-                  </h3>
-                  <p
-                    data-testid="termo-texto"
-                    className="max-h-72 overflow-y-auto rounded-md border bg-muted/40 p-3 leading-relaxed whitespace-pre-line text-muted-foreground"
-                    tabIndex={0}
-                  >
-                    {textoTermo}
-                  </p>
-                </section>
-              ) : (
-                <p data-testid="termo-texto-indisponivel" className="text-muted-foreground">
-                  O texto integral do termo não está disponível no momento.
+            </>
+          ) : undefined
+        }
+      >
+        {termo ? (
+          <div data-testid="termo-vigente" className="flex flex-col gap-2 text-sm">
+            {textoTermo ? (
+              <section aria-labelledby="termo-texto-titulo">
+                <h3 id="termo-texto-titulo" className="mb-1 font-medium">
+                  Texto do termo
+                </h3>
+                <p
+                  data-testid="termo-texto"
+                  className="max-h-72 overflow-y-auto rounded-md border bg-muted/40 p-3 leading-relaxed whitespace-pre-line text-muted-foreground"
+                  tabIndex={0}
+                >
+                  {textoTermo}
                 </p>
-              )}
-            </div>
-          ) : (
-            <p className="text-muted-foreground">Nenhum termo vigente para o cadastro.</p>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Seu consentimento</CardTitle>
-          <CardDescription data-testid="consentimento-atual" className="flex flex-wrap items-center gap-2">
-            {manifestacaoCadastro ? (
-              <>
-                Situação atual:
-                <Badge variant={aceito ? 'default' : 'outline'}>
-                  {aceito ? 'Aceito' : rotuloStatus(manifestacaoCadastro.decisao)}
-                </Badge>
-              </>
+              </section>
             ) : (
-              'Você ainda não registrou uma manifestação.'
+              <p data-testid="termo-texto-indisponivel" className="text-muted-foreground">
+                O texto integral do termo não está disponível no momento.
+              </p>
             )}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-wrap gap-2">
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">Nenhum termo vigente para o cadastro.</p>
+        )}
+      </SectionCard>
+
+      <SectionCard
+        titulo="Seu consentimento"
+        icone={ListChecksIcon}
+        tom="conta"
+        descricao={
+          manifestacaoCadastro ? (
+            <span
+              data-testid="consentimento-atual"
+              className="flex flex-wrap items-center gap-2"
+            >
+              Situação atual:
+              <StatusBadge estado={manifestacaoCadastro.decisao ?? 'pendente'}>
+                {aceito ? 'Aceito' : rotuloStatus(manifestacaoCadastro.decisao)}
+              </StatusBadge>
+            </span>
+          ) : (
+            <span data-testid="consentimento-atual">
+              Você ainda não registrou uma manifestação.
+            </span>
+          )
+        }
+      >
+        <div className="flex flex-wrap gap-2">
           {aceito ? (
             <ConfirmarAcao
               titulo="Retirar o consentimento?"
@@ -235,18 +243,19 @@ export function Privacidade() {
               Recusar termo
             </Button>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </SectionCard>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Solicitação</CardTitle>
-          <CardDescription>Abra uma solicitação de direito sobre os seus dados.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={abrirSolicitacao} noValidate className="flex flex-col gap-4">
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="solicitacao-tipo">Tipo de solicitação</Label>
+      <SectionCard
+        titulo="Solicitação"
+        descricao="Abra uma solicitação de direito sobre os seus dados."
+        icone={InboxIcon}
+        tom="conta"
+      >
+        <form onSubmit={abrirSolicitacao} noValidate className="flex flex-col gap-4">
+          <div className="flex min-w-0 flex-col gap-2">
+            <Label htmlFor="solicitacao-tipo">Tipo de solicitação</Label>
+            <CampoComIcone icone={ClipboardListIcon}>
               <Select value={tipo} onValueChange={(v) => setTipo(v as TipoSolicitacao)}>
                 <SelectTrigger id="solicitacao-tipo" className="w-full">
                   <SelectValue />
@@ -259,34 +268,37 @@ export function Privacidade() {
                   ))}
                 </SelectContent>
               </Select>
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="solicitacao-descricao">Descrição (opcional)</Label>
-              <textarea
-                id="solicitacao-descricao"
-                value={descricao}
-                onChange={(e) => setDescricao(e.target.value)}
-                className="min-h-20 rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30"
-              />
-            </div>
-            {erroSolicitacao && (
-              <Alert variant="destructive">
-                <AlertDescription>{erroSolicitacao}</AlertDescription>
-              </Alert>
-            )}
-            <Button type="submit" disabled={enviando} className="self-start">
-              {enviando ? 'Enviando…' : 'Abrir solicitação'}
-            </Button>
-          </form>
-          {protocolo && (
-            <Alert className="mt-4" role="status" data-testid="protocolo">
-              <AlertDescription>
-                Solicitação aberta. Protocolo: <code>{protocolo}</code>
-              </AlertDescription>
+            </CampoComIcone>
+          </div>
+
+          <FormField rotulo="Descrição (opcional)" id="solicitacao-descricao">
+            <Textarea
+              value={descricao}
+              onChange={(e) => setDescricao(e.target.value)}
+            />
+          </FormField>
+
+          {erroSolicitacao && (
+            <Alert variant="destructive" role="alert">
+              <AlertDescription>{erroSolicitacao}</AlertDescription>
             </Alert>
           )}
-        </CardContent>
-      </Card>
+
+          <RodapeAcoes carregando={enviando}>
+            <Button type="submit" disabled={enviando}>
+              {enviando ? 'Enviando…' : 'Abrir solicitação'}
+            </Button>
+          </RodapeAcoes>
+        </form>
+
+        {protocolo && (
+          <Alert className="mt-4" role="status" data-testid="protocolo">
+            <AlertDescription>
+              Solicitação aberta. Protocolo: <code className="font-mono">{protocolo}</code>
+            </AlertDescription>
+          </Alert>
+        )}
+      </SectionCard>
     </section>
   )
 }

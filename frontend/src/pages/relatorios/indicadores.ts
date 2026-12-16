@@ -1,3 +1,5 @@
+import type { LucideIcon } from 'lucide-react'
+
 import type { components } from '../../api/schema'
 
 type Indicador = components['schemas']['RelatorioIndicador']
@@ -18,10 +20,11 @@ export type ChaveIndicador =
   | 'sessoes_com_equipe_minima'
   | 'cobertura_escala'
 
-/** Item de exibição: chave do indicador e rótulo humano. */
+/** Item de exibição: chave do indicador, rótulo humano e ícone do cartão. */
 export interface ItemIndicador {
   chave: ChaveIndicador
   rotulo: string
+  icone?: LucideIcon
 }
 
 /**

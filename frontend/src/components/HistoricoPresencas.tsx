@@ -5,7 +5,8 @@ import { api } from '../api/client'
 import { lerErro } from '../api/erro'
 import { cabecalhos } from '../api/sessao'
 import type { components } from '../api/schema'
-import { EstadoTabela } from './EstadoTabela'
+import { StatusBadge } from './StatusBadge'
+import { TabelaResponsiva, type ColunaTabela } from './TabelaResponsiva'
 import { formatarDataHora, rotuloStatus } from '@/lib/formatos'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -16,16 +17,29 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
 
 type Historico = components['schemas']['HistoricoPresenca']
+
+const COLUNAS: ColunaTabela<Historico>[] = [
+  {
+    chave: 'data',
+    rotulo: 'Data',
+    principal: true,
+    conteudo: (item) => formatarDataHora(item.inicio_previsto, item.ebi?.timezone),
+  },
+  {
+    chave: 'ebi',
+    rotulo: 'EBI',
+    conteudo: (item) => item.ebi?.nome ?? '—',
+  },
+  {
+    chave: 'situacao',
+    rotulo: 'Situação',
+    conteudo: (item) => (
+      <StatusBadge estado={item.status ?? ''}>{rotuloStatus(item.status)}</StatusBadge>
+    ),
+  },
+]
 
 /**
  * Histórico de presenças de um participante, em diálogo: o operador usa a rota
@@ -80,30 +94,14 @@ export function HistoricoPresencas({ participanteId, rota }: {
               <AlertDescription>{erro}</AlertDescription>
             </Alert>
           )}
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Data</TableHead>
-                <TableHead>EBI</TableHead>
-                <TableHead>Situação</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              <EstadoTabela
-                colunas={3}
-                carregando={carregando}
-                vazio={itens.length === 0}
-                mensagemVazio="Nenhuma presença registrada."
-              />
-              {!carregando && itens.map((item) => (
-                <TableRow key={item.id}>
-                  <TableCell>{formatarDataHora(item.inicio_previsto, item.ebi?.timezone)}</TableCell>
-                  <TableCell className="whitespace-normal">{item.ebi?.nome ?? '—'}</TableCell>
-                  <TableCell>{rotuloStatus(item.status)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <TabelaResponsiva
+            colunas={COLUNAS}
+            itens={itens}
+            carregando={carregando}
+            mensagemVazio="Nenhuma presença registrada."
+            densidade="compacta"
+            testid="historico-presencas"
+          />
         </DialogContent>
       </Dialog>
     </>

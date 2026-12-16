@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { axe } from 'jest-axe'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const get = vi.fn()
@@ -46,6 +47,14 @@ describe('minhas escalas', () => {
   })
   afterEach(() => { vi.useRealTimers() })
 
+  it('não tem violações de acessibilidade (passo 7.4)', async () => {
+    responder([minha({ escala_status: 'aprovada' })])
+    const { container } = render(<MinhasEscalas />)
+    await screen.findByRole('button', { name: /^confirmar$/i })
+
+    expect(await axe(container)).toHaveNoViolations()
+  })
+
   it('escala prevista nao mostra Confirmar', async () => {
     responder([minha()])
     render(<MinhasEscalas />)
@@ -61,9 +70,13 @@ describe('minhas escalas', () => {
       }),
     ])
     render(<MinhasEscalas />)
-    const conflito = await screen.findByText(/conflito/i)
-    const confirmar = screen.getByRole('button', { name: /^confirmar$/i })
-    expect(conflito.compareDocumentPosition(confirmar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const confirmar = await screen.findByRole('button', { name: /^confirmar$/i })
+    // O mock responde as duas rotas com a mesma lista, entao o conflito tambem
+    // aparece no cartao de vagas abertas: escolhe o da propria escala.
+    const conflito = (await screen.findAllByText('Conflito de horário:'))
+      .find((elemento) => elemento.closest('li')?.contains(confirmar))
+    expect(conflito).toBeDefined()
+    expect(conflito!.compareDocumentPosition(confirmar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('presenca nula aparece como nao registrado', async () => {

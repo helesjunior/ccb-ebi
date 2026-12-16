@@ -1,24 +1,28 @@
 import { useState } from 'react'
-import { AccessibilityIcon } from 'lucide-react'
+import {
+  AccessibilityIcon,
+  CalendarIcon,
+  ClipboardListIcon,
+  GavelIcon,
+  HashIcon,
+  MessageSquareIcon,
+  SparklesIcon,
+} from 'lucide-react'
 
 import { api } from '../api/client'
 import { lerErro } from '../api/erro'
-import { Obrigatorio } from '../components/Obrigatorio'
+import { FormField } from '../components/FormField'
+import { PageHeader } from '../components/PageHeader'
+import { SectionCard } from '../components/SectionCard'
+import { StatusBadge } from '../components/StatusBadge'
 import { formatarData, rotuloStatus } from '@/lib/formatos'
 import { toast } from 'sonner'
 import { cabecalhos } from '../api/sessao'
 import type { components } from '../api/schema'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import {
   Select,
   SelectContent,
@@ -98,64 +102,80 @@ export function ExcecaoInclusiva() {
   }
 
   return (
-    <section className="mx-auto flex max-w-2xl flex-col gap-6">
-      {erro && (
-        <Alert variant="destructive" role="alert">
+    <section className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+      <PageHeader
+        preTitulo="Participantes"
+        titulo="Exceção inclusiva"
+        descricao="A exceção inclusiva libera a presença de quem completou 12 anos. Ela nunca libera o bloqueio de menores de 3 anos."
+      />
+
+      {erro ? (
+        <Alert variant="destructive">
           <AlertDescription>{erro}</AlertDescription>
         </Alert>
-      )}
-      {excecao && (
-        <Alert role="status" data-testid="excecao-situacao">
+      ) : null}
+
+      {excecao ? (
+        <Alert variant="info" role="status" data-testid="excecao-situacao">
           <AlertDescription>
-            Exceção <code>{excecao.id}</code>: <strong>{rotuloStatus(excecao.status)}</strong>
-            {excecao.vigente_ate ? ` · vigente até ${formatarData(excecao.vigente_ate)}` : ''}
+            <span className="flex flex-wrap items-center gap-2">
+              Exceção <code className="break-all">{excecao.id}</code>
+              <StatusBadge estado={excecao.status ?? ''}>{rotuloStatus(excecao.status)}</StatusBadge>
+              {excecao.vigente_ate ? (
+                <span>· vigente até {formatarData(excecao.vigente_ate)}</span>
+              ) : null}
+            </span>
           </AlertDescription>
         </Alert>
-      )}
+      ) : null}
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <AccessibilityIcon className="size-5" aria-hidden="true" />
-            Solicitar (responsável)
-          </CardTitle>
-          <CardDescription>Peça a exceção inclusiva para um participante.</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="excecao-participante">
-              ID do participante <Obrigatorio />
-            </Label>
+      <SectionCard
+        titulo="Solicitar (responsável)"
+        icone={AccessibilityIcon}
+        tom="pessoas"
+        descricao="Peça a exceção inclusiva para um participante."
+      >
+        <div className="flex flex-col gap-4">
+          <FormField
+            rotulo="ID do participante"
+            id="excecao-participante"
+            obrigatorio
+            icone={HashIcon}
+          >
             <Input
-              id="excecao-participante"
               autoComplete="off"
               spellCheck={false}
               className="font-mono"
               value={participanteId}
               onChange={(e) => setParticipanteId(e.target.value)}
               required
+              disabled={ocupado}
             />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="excecao-tipo">
-              Tipo de necessidade <Obrigatorio />
-            </Label>
+          </FormField>
+          <FormField
+            rotulo="Tipo de necessidade"
+            id="excecao-tipo"
+            obrigatorio
+            icone={SparklesIcon}
+          >
             <Input
-              id="excecao-tipo"
               value={tipoNecessidade}
               onChange={(e) => setTipoNecessidade(e.target.value)}
               required
+              disabled={ocupado}
             />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="excecao-apoios">Apoios necessários (opcional)</Label>
-            <textarea
-              id="excecao-apoios"
+          </FormField>
+          <FormField
+            rotulo="Apoios necessários (opcional)"
+            id="excecao-apoios"
+            ajuda="Descreva os apoios que a criança precisa para participar."
+          >
+            <Textarea
               value={apoios}
               onChange={(e) => setApoios(e.target.value)}
-              className="min-h-20 rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30"
+              disabled={ocupado}
             />
-          </div>
+          </FormField>
           <Button
             type="button"
             onClick={solicitar}
@@ -164,31 +184,28 @@ export function ExcecaoInclusiva() {
           >
             {ocupado ? 'Enviando…' : 'Solicitar exceção'}
           </Button>
-        </CardContent>
-      </Card>
+        </div>
+      </SectionCard>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Decidir (coordenadora)</CardTitle>
-          <CardDescription>Aprove, recuse, suspenda ou revogue a exceção.</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="excecao-id">
-              ID da exceção <Obrigatorio />
-            </Label>
+      <SectionCard
+        titulo="Decidir (coordenadora)"
+        icone={GavelIcon}
+        tom="admin"
+        descricao="Aprove, recuse, suspenda ou revogue a exceção."
+      >
+        <div className="flex flex-col gap-4">
+          <FormField rotulo="ID da exceção" id="excecao-id" obrigatorio icone={HashIcon}>
             <Input
-              id="excecao-id"
               autoComplete="off"
               spellCheck={false}
               className="font-mono"
               value={excecaoId}
               onChange={(e) => setExcecaoId(e.target.value)}
               required
+              disabled={ocupado}
             />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="excecao-decisao">Decisão</Label>
+          </FormField>
+          <FormField rotulo="Decisão" id="excecao-decisao" icone={ClipboardListIcon}>
             <Select value={decisao} onValueChange={(v) => setDecisao(v as Decisao)}>
               <SelectTrigger id="excecao-decisao" className="w-full">
                 <SelectValue />
@@ -201,20 +218,22 @@ export function ExcecaoInclusiva() {
                 ))}
               </SelectContent>
             </Select>
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="excecao-vigencia">Vigente até (opcional)</Label>
+          </FormField>
+          <FormField rotulo="Vigente até (opcional)" id="excecao-vigencia" icone={CalendarIcon}>
             <Input
-              id="excecao-vigencia"
               type="date"
               value={vigenteAte}
               onChange={(e) => setVigenteAte(e.target.value)}
+              disabled={ocupado}
             />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="excecao-motivo">Motivo (opcional)</Label>
-            <Input id="excecao-motivo" value={motivo} onChange={(e) => setMotivo(e.target.value)} />
-          </div>
+          </FormField>
+          <FormField rotulo="Motivo (opcional)" id="excecao-motivo" icone={MessageSquareIcon}>
+            <Input
+              value={motivo}
+              onChange={(e) => setMotivo(e.target.value)}
+              disabled={ocupado}
+            />
+          </FormField>
           <Button
             type="button"
             onClick={decidir}
@@ -223,8 +242,8 @@ export function ExcecaoInclusiva() {
           >
             {ocupado ? 'Salvando…' : 'Registrar decisão'}
           </Button>
-        </CardContent>
-      </Card>
+        </div>
+      </SectionCard>
     </section>
   )
 }

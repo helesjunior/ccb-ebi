@@ -1,25 +1,27 @@
 import { useRef, useState, type FormEvent } from 'react'
-import { FileUpIcon, UserPlusIcon } from 'lucide-react'
+import {
+  CalendarIcon,
+  FileTextIcon,
+  UserIcon,
+  UserPlusIcon,
+  UserRoundIcon,
+  UsersIcon,
+} from 'lucide-react'
 import { toast } from 'sonner'
 
 import { api } from '../api/client'
 import { lerErro } from '../api/erro'
-import { Obrigatorio } from '../components/Obrigatorio'
+import { FormField } from '../components/FormField'
+import { PageHeader } from '../components/PageHeader'
+import { RodapeAcoes } from '../components/RodapeAcoes'
+import { SectionCard } from '../components/SectionCard'
 import { Sugestoes } from '../components/Sugestoes'
 import { hojeIso, SUGESTOES_RELACAO } from '@/lib/formatos'
 import { cabecalhos } from '../api/sessao'
 import type { components } from '../api/schema'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 
 type Participante = components['schemas']['Participante']
 
@@ -28,6 +30,9 @@ type Participante = components['schemas']['Participante']
  * envia a **evidência de aceite obrigatória** (arquivo). O arquivo entra pelo
  * pipeline de storage (`multipart/form-data`): o servidor guarda em quarentena,
  * valida o tipo real, roda o antivírus e só então promove para o bucket cifrado.
+ *
+ * A apresentação segue o checklist de tela (spec 5): três seções
+ * (`fieldset` + `legend`), ícone nos campos e ações no `RodapeAcoes` fixo.
  */
 export function CadastroAssistido() {
   const [nome, setNome] = useState('')
@@ -81,117 +86,132 @@ export function CadastroAssistido() {
   }
 
   return (
-    <section className="mx-auto flex max-w-2xl flex-col gap-6">
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <UserPlusIcon className="size-5" aria-hidden="true" />
-            Cadastro assistido
-          </CardTitle>
-          <CardDescription>
-            Cadastro presencial pela coordenação. Anexe a foto ou o PDF do termo assinado pelo
-            responsável. Campos com <Obrigatorio /> são obrigatórios.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form
-            ref={formularioRef}
-            onSubmit={enviar}
-            noValidate
-            className="grid gap-4 sm:grid-cols-2"
-          >
-            <div className="flex flex-col gap-2 sm:col-span-2">
-              <Label htmlFor="assistido-nome">
-                Nome completo da criança <Obrigatorio />
-              </Label>
+    <section className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+      <PageHeader
+        preTitulo="Participantes"
+        titulo="Cadastro assistido"
+        descricao="Cadastro presencial pela coordenação, com a evidência de aceite assinada pelo responsável."
+      />
+
+      <SectionCard
+        titulo="Dados do cadastro"
+        descricao="Anexe a foto ou o PDF do termo assinado. Campos com * são obrigatórios."
+        icone={UserPlusIcon}
+        tom="pessoas"
+      >
+        <form ref={formularioRef} onSubmit={enviar} noValidate className="flex flex-col gap-6">
+          <fieldset className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
+            <legend className="mb-1 text-sm font-semibold text-foreground">Dados da criança</legend>
+            <FormField
+              rotulo="Nome completo da criança"
+              id="assistido-nome"
+              obrigatorio
+              icone={UserIcon}
+            >
               <Input
                 autoComplete="off"
-                id="assistido-nome"
                 value={nome}
                 onChange={(e) => setNome(e.target.value)}
                 required
+                disabled={enviando}
               />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="assistido-nascimento">
-                Data de nascimento <Obrigatorio />
-              </Label>
+            </FormField>
+            <FormField
+              rotulo="Data de nascimento"
+              id="assistido-nascimento"
+              obrigatorio
+              icone={CalendarIcon}
+            >
               <Input
-                id="assistido-nascimento"
                 max={hojeIso()}
                 type="date"
                 value={dataNascimento}
                 onChange={(e) => setDataNascimento(e.target.value)}
                 required
+                disabled={enviando}
               />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="assistido-responsavel">
-                Nome do responsável <Obrigatorio />
-              </Label>
-              <Input
-                autoComplete="off"
+            </FormField>
+          </fieldset>
+
+          <fieldset className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
+            <legend className="mb-1 text-sm font-semibold text-foreground">Responsável</legend>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField
+                rotulo="Nome do responsável"
                 id="assistido-responsavel"
-                value={responsavelNome}
-                onChange={(e) => setResponsavelNome(e.target.value)}
-                required
-              />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="assistido-relacao">
-                Relação com a criança <Obrigatorio />
-              </Label>
-              <Sugestoes id="assistido-relacao-sugestoes" opcoes={SUGESTOES_RELACAO} />
-              <Input
-                list="assistido-relacao-sugestoes"
+                obrigatorio
+                icone={UserRoundIcon}
+              >
+                <Input
+                  autoComplete="off"
+                  value={responsavelNome}
+                  onChange={(e) => setResponsavelNome(e.target.value)}
+                  required
+                  disabled={enviando}
+                />
+              </FormField>
+              <FormField
+                rotulo="Relação com a criança"
                 id="assistido-relacao"
-                value={tipoRelacao}
-                onChange={(e) => setTipoRelacao(e.target.value)}
-                required
-              />
+                obrigatorio
+                icone={UsersIcon}
+              >
+                <Input
+                  list="assistido-relacao-sugestoes"
+                  value={tipoRelacao}
+                  onChange={(e) => setTipoRelacao(e.target.value)}
+                  required
+                  disabled={enviando}
+                />
+              </FormField>
+              <Sugestoes id="assistido-relacao-sugestoes" opcoes={SUGESTOES_RELACAO} />
             </div>
-            <div className="flex flex-col gap-2 sm:col-span-2">
-              <Label htmlFor="assistido-evidencia" className="flex items-center gap-2">
-                <FileUpIcon className="size-4" aria-hidden="true" />
-                Evidência de aceite <Obrigatorio />
-              </Label>
+          </fieldset>
+
+          <fieldset className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
+            <legend className="mb-1 text-sm font-semibold text-foreground">Aceite</legend>
+            <FormField
+              rotulo="Evidência de aceite"
+              id="assistido-evidencia"
+              obrigatorio
+              icone={FileTextIcon}
+              ajuda={
+                evidencia
+                  ? `Selecionado: ${evidencia.name} (${Math.ceil(evidencia.size / 1024)} KB)`
+                  : 'PDF, JPEG ou PNG. O arquivo é verificado e guardado cifrado.'
+              }
+            >
               <Input
-                id="assistido-evidencia"
                 type="file"
                 accept="application/pdf,image/jpeg,image/png"
                 onChange={(e) => setEvidencia(e.target.files?.[0] ?? null)}
-                aria-describedby="assistido-evidencia-ajuda"
                 className="cursor-pointer file:mr-3 file:cursor-pointer file:rounded file:bg-secondary file:px-2"
                 required
               />
-              <p id="assistido-evidencia-ajuda" className="text-xs text-muted-foreground">
-                {evidencia
-                  ? `Selecionado: ${evidencia.name} (${Math.ceil(evidencia.size / 1024)} KB)`
-                  : 'PDF, JPEG ou PNG. O arquivo é verificado e guardado cifrado.'}
-              </p>
-            </div>
-            {erro && (
-              <Alert variant="destructive" role="alert" className="sm:col-span-2">
-                <AlertDescription>{erro}</AlertDescription>
-              </Alert>
-            )}
-            <Button
-              type="submit"
-              disabled={enviando || !completo}
-              className="sm:col-span-2 sm:justify-self-start"
-            >
+            </FormField>
+          </fieldset>
+
+          {erro ? (
+            <Alert variant="destructive">
+              <AlertDescription>{erro}</AlertDescription>
+            </Alert>
+          ) : null}
+
+          <RodapeAcoes carregando={enviando} sticky>
+            <Button type="submit" disabled={enviando || !completo}>
               {enviando ? 'Enviando…' : 'Cadastrar com evidência'}
             </Button>
-          </form>
-          {criado && (
-            <Alert role="status" data-testid="assistido-criado" className="mt-4">
-              <AlertDescription>
-                Cadastrado: {criado.nome} — matrícula <code>{criado.matricula}</code>
-              </AlertDescription>
-            </Alert>
-          )}
-        </CardContent>
-      </Card>
+          </RodapeAcoes>
+        </form>
+
+        {criado ? (
+          <Alert variant="success" role="status" data-testid="assistido-criado" className="mt-4">
+            <AlertDescription>
+              Cadastrado: {criado.nome} — matrícula <code>{criado.matricula}</code>
+            </AlertDescription>
+          </Alert>
+        ) : null}
+      </SectionCard>
     </section>
   )
 }

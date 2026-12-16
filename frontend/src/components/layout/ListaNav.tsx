@@ -18,8 +18,10 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 
+// O componente do grupo tem o mesmo nome do tipo (`GrupoNav`), então entra com
+// um apelido local para não sombrear o tipo usado nas assinaturas.
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
+import { GrupoNav as GrupoNavLista } from './GrupoNav'
 
 /** Identificador de tela do portal (espelha o tipo `Tela` de App.tsx). */
 export type IdTela =
@@ -42,10 +44,16 @@ export type IdTela =
   | 'auditoria'
   | 'relatorios'
 
-/** Grupos da navegação, na ordem em que aparecem. */
-export type GrupoNav = 'Geral' | 'Participantes' | 'Administração' | 'Minha conta'
+/** Grupos da navegação, na ordem em que aparecem. "Minha conta" só existe no menu da conta. */
+export type GrupoNav = 'Geral' | 'Sessões e escalas' | 'Participantes' | 'Administração' | 'Minha conta'
 
-const GRUPOS: GrupoNav[] = ['Geral', 'Participantes', 'Administração', 'Minha conta']
+const GRUPOS: GrupoNav[] = [
+  'Geral',
+  'Sessões e escalas',
+  'Participantes',
+  'Administração',
+  'Minha conta',
+]
 
 export interface ItemNav {
   id: IdTela
@@ -119,19 +127,11 @@ const RELATORIOS = [
 const ITENS: ItemNav[] = [
   { id: 'inicio', rotulo: 'Início', descricao: 'Visão geral e atalhos.', icone: HouseIcon, grupo: 'Geral', papeis: [] },
   {
-    id: 'dependentes',
-    rotulo: 'Meus dependentes',
-    descricao: 'Crianças e adolescentes que você representa.',
-    icone: UsersRoundIcon,
-    grupo: 'Participantes',
-    papeis: [],
-  },
-  {
     id: 'sessoes',
     rotulo: 'Sessões',
     descricao: 'Abra, encerre e registre presença.',
     icone: CalendarDaysIcon,
-    grupo: 'Participantes',
+    grupo: 'Sessões e escalas',
     papeis: SESSOES,
   },
   {
@@ -139,7 +139,7 @@ const ITENS: ItemNav[] = [
     rotulo: 'Escalas',
     descricao: 'Monte a equipe de cada sessão e acompanhe a cobertura.',
     icone: ClipboardListIcon,
-    grupo: 'Participantes',
+    grupo: 'Sessões e escalas',
     papeis: ESCALAS,
   },
   {
@@ -147,7 +147,7 @@ const ITENS: ItemNav[] = [
     rotulo: 'Minhas escalas',
     descricao: 'Confirme presença, peça troca e veja seus conflitos.',
     icone: CalendarCheckIcon,
-    grupo: 'Participantes',
+    grupo: 'Sessões e escalas',
     papeis: MINHAS_ESCALAS,
   },
   {
@@ -155,8 +155,16 @@ const ITENS: ItemNav[] = [
     rotulo: 'Equipes de escala',
     descricao: 'Monte a equipe de auxiliares de cada coordenadora.',
     icone: UsersRoundIcon,
-    grupo: 'Participantes',
+    grupo: 'Sessões e escalas',
     papeis: EQUIPES_ESCALA,
+  },
+  {
+    id: 'dependentes',
+    rotulo: 'Meus dependentes',
+    descricao: 'Crianças e adolescentes que você representa.',
+    icone: UsersRoundIcon,
+    grupo: 'Participantes',
+    papeis: [],
   },
   {
     id: 'participantes',
@@ -207,20 +215,20 @@ const ITENS: ItemNav[] = [
     papeis: [],
   },
   {
-    id: 'auditoria',
-    rotulo: 'Auditoria',
-    descricao: 'Trilha de eventos do sistema.',
-    icone: ScrollTextIcon,
-    grupo: 'Administração',
-    papeis: AUDITORIA,
-  },
-  {
     id: 'relatorios',
     rotulo: 'Relatórios',
     descricao: 'Totais de presença e participantes por unidade.',
     icone: BarChart3Icon,
     grupo: 'Administração',
     papeis: RELATORIOS,
+  },
+  {
+    id: 'auditoria',
+    rotulo: 'Auditoria',
+    descricao: 'Trilha de eventos do sistema.',
+    icone: ScrollTextIcon,
+    grupo: 'Administração',
+    papeis: AUDITORIA,
   },
   {
     id: 'perfil',
@@ -248,64 +256,113 @@ const ITENS: ItemNav[] = [
   },
 ]
 
+/** Telas que não têm item próprio no menu, mas aparecem na trilha com um pai. */
+export const TELAS_FORA_DO_MENU: Partial<Record<IdTela, { pai: IdTela; rotulo: string }>> = {
+  presenca: { pai: 'sessoes', rotulo: 'Presença' },
+}
+
 /** Itens que o conjunto de papéis do usuário pode ver. */
 export function itensVisiveis(papeis: string[]): ItemNav[] {
   return ITENS.filter((item) => item.papeis.length === 0 || item.papeis.some((p) => papeis.includes(p)))
+}
+
+export interface GrupoVisivel {
+  grupo: GrupoNav
+  /** Rótulo do grupo; `null` no grupo sem rótulo (Início). */
+  rotulo: string | null
+  itens: ItemNav[]
+}
+
+/**
+ * Grupos com itens, na ordem do menu, já filtrados pelos papéis. "Minha conta"
+ * fica de fora por padrão: essas telas moram no menu da conta (e na paleta de
+ * comandos, que pede `incluirMinhaConta`).
+ */
+export function gruposVisiveis(
+  papeis: string[],
+  incluirMinhaConta = false,
+): GrupoVisivel[] {
+  const visiveis = itensVisiveis(papeis)
+  return GRUPOS.filter((grupo) => incluirMinhaConta || grupo !== 'Minha conta')
+    .map((grupo) => ({
+      grupo,
+      rotulo: grupo === 'Geral' ? null : grupo,
+      itens: visiveis.filter((item) => item.grupo === grupo),
+    }))
+    .filter((entrada) => entrada.itens.length > 0)
+}
+
+export interface CaminhoTela {
+  grupo: GrupoNav | null
+  /** Rótulo do grupo para a trilha; `null` quando não há nível de grupo. */
+  grupoRotulo: string | null
+  rotulo: string
+  /** Nível intermediário clicável (ex.: Presença → Sessões). */
+  pai: { id: IdTela; rotulo: string } | null
+}
+
+/** Caminho da tela na trilha: grupo → pai → tela. */
+export function caminhoDaTela(id: IdTela): CaminhoTela {
+  const foraDoMenu = TELAS_FORA_DO_MENU[id]
+  const item = foraDoMenu ? ITENS.find((i) => i.id === foraDoMenu.pai) : ITENS.find((i) => i.id === id)
+
+  if (!item) {
+    return { grupo: null, grupoRotulo: null, rotulo: '', pai: null }
+  }
+
+  return {
+    grupo: item.grupo,
+    grupoRotulo: item.grupo === 'Geral' ? null : item.grupo,
+    rotulo: foraDoMenu ? foraDoMenu.rotulo : item.rotulo,
+    pai: foraDoMenu ? { id: item.id, rotulo: item.rotulo } : null,
+  }
 }
 
 interface ListaNavProps {
   ativo: IdTela
   papeis: string[]
   onSelecionar: (tela: IdTela) => void
+  /** Grupos abertos (estado persistido). Sem a prop, só o grupo da tela ativa abre. */
+  abertos?: Record<string, boolean>
+  onAlternarGrupo?: (grupo: GrupoNav) => void
+  /** Barra lateral no modo trilho: só ícones, com o rótulo acessível. */
+  recolhida?: boolean
+  /** Dentro da gaveta: itens com 44 px de alvo. */
+  gaveta?: boolean
 }
 
-/** Lista de navegação reutilizada pela sidebar (desktop) e pela gaveta (celular). */
-export function ListaNav({ ativo, papeis, onSelecionar }: ListaNavProps) {
-  const visiveis = itensVisiveis(papeis)
+/** Lista de navegação reutilizada pela barra lateral (desktop) e pela gaveta (celular/tablet). */
+export function ListaNav({
+  ativo,
+  papeis,
+  onSelecionar,
+  abertos,
+  onAlternarGrupo,
+  recolhida = false,
+  gaveta = false,
+}: ListaNavProps) {
+  const grupos = gruposVisiveis(papeis)
+  const caminho = caminhoDaTela(ativo)
+
   return (
-    <nav className="flex flex-col gap-4" aria-label="Navegação principal">
-      {GRUPOS.map((grupo) => {
-        const itens = visiveis.filter((item) => item.grupo === grupo)
-        if (itens.length === 0) return null
-        const idGrupo = `nav-grupo-${grupo.replace(/\s+/g, '-').toLowerCase()}`
-        return (
-          <div key={grupo} className="flex flex-col gap-1">
-            {grupo !== 'Geral' && (
-              <p
-                id={idGrupo}
-                className="px-3 pb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase"
-              >
-                {grupo}
-              </p>
-            )}
-            <ul className="flex flex-col gap-1" aria-labelledby={grupo !== 'Geral' ? idGrupo : undefined}>
-              {itens.map((item) => {
-                const selecionado = item.id === ativo
-                const Icone = item.icone
-                return (
-                  <li key={item.id}>
-                    <Button
-                      type="button"
-                      variant={selecionado ? 'secondary' : 'ghost'}
-                      aria-current={selecionado ? 'page' : undefined}
-                      onClick={() => onSelecionar(item.id)}
-                      className={cn(
-                        'w-full justify-start gap-3',
-                        selecionado
-                          ? 'bg-primary/10 font-semibold text-primary hover:bg-primary/15'
-                          : 'text-muted-foreground hover:text-foreground',
-                      )}
-                    >
-                      <Icone className="size-4 shrink-0" aria-hidden="true" />
-                      <span className="truncate">{item.rotulo}</span>
-                    </Button>
-                  </li>
-                )
-              })}
-            </ul>
-          </div>
-        )
-      })}
+    // O trilho já separa os grupos com um fio; o espaçamento pode ser menor
+    // para o menu inteiro caber em 1280x720 sem rolagem (F2.5, V2b).
+    <nav
+      className={cn('flex flex-col', recolhida ? 'gap-1' : 'gap-2')}
+      aria-label="Navegação principal"
+    >
+      {grupos.map((grupo) => (
+        <GrupoNavLista
+          key={grupo.grupo}
+          grupo={grupo}
+          ativo={ativo}
+          aberto={abertos ? (abertos[grupo.grupo] ?? false) : grupo.grupo === caminho.grupo}
+          onAlternar={onAlternarGrupo ? () => onAlternarGrupo(grupo.grupo) : undefined}
+          onSelecionar={onSelecionar}
+          recolhida={recolhida}
+          gaveta={gaveta}
+        />
+      ))}
     </nav>
   )
 }
