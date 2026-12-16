@@ -2,7 +2,14 @@ import { useEffect, useState } from 'react'
 import { MoonIcon, SunIcon, MonitorIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import { alternarTema, lerTema, observarTemaSistema, rotuloTema, type Tema } from '@/lib/tema'
+import {
+  alternarTema,
+  lerTema,
+  observarTemaEscolhido,
+  observarTemaSistema,
+  rotuloTema,
+  type Tema,
+} from '@/lib/tema'
 
 const ICONES: Record<Tema, typeof SunIcon> = {
   light: SunIcon,
@@ -23,11 +30,15 @@ export function TemaToggle() {
   // O re-render também atualiza componentes que leem `.dark` (ex.: Toaster).
   useEffect(() => observarTemaSistema(() => setTema((atual) => atual)), [])
 
+  // Mantém o rótulo em dia quando a paleta de comandos escolhe o tema.
+  useEffect(() => observarTemaEscolhido(() => setTema(lerTema())), [])
+
   return (
     <Button
       type="button"
       variant="outline"
       size="sm"
+      className="min-h-11 min-w-11"
       onClick={() => setTema(alternarTema())}
       aria-label={`Tema: ${rotuloTema(tema)}. Alternar tema`}
       title={`Tema: ${rotuloTema(tema)}`}

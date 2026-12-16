@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { axe } from 'jest-axe'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const getJson = vi.fn()
@@ -56,6 +57,22 @@ async function corrigirNome(usuario: ReturnType<typeof userEvent.setup>) {
   await usuario.type(screen.getByLabelText('Motivo da correção (3 a 255 caracteres)'), 'erro de digitação')
   await usuario.click(screen.getByRole('button', { name: 'Salvar correção' }))
 }
+
+describe('acessibilidade da busca', () => {
+  it('não tem violações depois de listar resultados (passo 7.4)', async () => {
+    const usuario = userEvent.setup()
+    getJson.mockResolvedValue({ data: { data: [ana] } })
+    const { container } = render(
+      <Participantes escopo={{ papel: 'coordenadora', tipo_escopo: 'ebi', escopo_id: 'E1' }} />,
+    )
+
+    await usuario.type(screen.getByLabelText('Nome'), 'Ana')
+    await usuario.click(screen.getByRole('button', { name: /buscar/i }))
+    await screen.findByText('Ana Lima')
+
+    expect(await axe(container)).toHaveNoViolations()
+  })
+})
 
 describe('correcao de cadastro', () => {
   beforeEach(() => patch.mockReset())

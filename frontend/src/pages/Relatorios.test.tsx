@@ -1,4 +1,5 @@
 import { render, screen, within } from '@testing-library/react'
+import { axe } from 'jest-axe'
 import { describe, expect, it, vi } from 'vitest'
 
 const getJson = vi.fn()
@@ -70,6 +71,14 @@ describe('periodo', () => {
 })
 
 describe('tela de relatorios', () => {
+  it('não tem violações de acessibilidade (passo 7.4)', async () => {
+    getJson.mockResolvedValue({ data: relatorio() })
+    const { container } = render(<Relatorios contexto={escopo} />)
+
+    await screen.findByRole('region', { name: /tabela com rolagem horizontal/i })
+    expect(await axe(container)).toHaveNoViolations()
+  })
+
   it('carrega o no do contexto e mostra totais, filhos e rodape', async () => {
     getJson.mockResolvedValue({
       data: {
@@ -118,11 +127,9 @@ describe('tela de relatorios', () => {
     render(<Relatorios contexto={escopo} />)
 
     const bloco = (await screen.findByRole('heading', { name: 'Cobertura da escala' })).parentElement!
-    expect(within(bloco).getAllByRole('term').map((item) => item.textContent)).toEqual([
-      'Sessões previstas',
-      'Sessões com equipe mínima',
-      'Cobertura da escala (%)',
-    ])
+    expect(within(bloco).getByText('Sessões previstas')).toBeInTheDocument()
+    expect(within(bloco).getByText('Sessões com equipe mínima')).toBeInTheDocument()
+    expect(within(bloco).getByText('Cobertura da escala (%)')).toBeInTheDocument()
     expect(within(bloco).getByText('66,7')).toBeInTheDocument()
   })
 

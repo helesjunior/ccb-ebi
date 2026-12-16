@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { axe } from 'jest-axe'
 import { describe, expect, it, vi } from 'vitest'
 
 const get = vi.fn()
@@ -55,6 +56,16 @@ function responder(rotas: {
 }
 
 describe('Equipes de escala', () => {
+  it('não tem violações de acessibilidade (passo 7.4)', async () => {
+    responder()
+    const { container } = render(
+      <EquipesEscala contexto={contexto} papeis={['coordenadora']} usuario={coordenadora} />,
+    )
+    await screen.findByText('Bia')
+
+    expect(await axe(container)).toHaveNoViolations()
+  })
+
   it('lista as equipes do EBI com coordenadora sem vinculo marcada', async () => {
     responder({
       equipes: [

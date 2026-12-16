@@ -3,29 +3,44 @@ import { UsersIcon } from 'lucide-react'
 
 import { api } from '../api/client'
 import { lerErro } from '../api/erro'
-import { EstadoTabela } from '../components/EstadoTabela'
-import { HistoricoPresencas } from '../components/HistoricoPresencas'
+import { Badge } from '@/components/ui/badge'
+import { CelulaPessoa } from '@/components/CelulaPessoa'
+import { EmptyState } from '@/components/EmptyState'
+import { HistoricoPresencas } from '@/components/HistoricoPresencas'
+import { PageHeader } from '@/components/PageHeader'
+import { SectionCard } from '@/components/SectionCard'
+import { TabelaResponsiva, type ColunaTabela } from '@/components/TabelaResponsiva'
 import { formatarData } from '@/lib/formatos'
 import { cabecalhos } from '../api/sessao'
 import type { components } from '../api/schema'
-import { Alert, AlertDescription } from '@/components/ui/alert'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 
 type Participante = components['schemas']['Dependente']
+
+const COLUNAS: ColunaTabela<Participante>[] = [
+  {
+    chave: 'nome',
+    rotulo: 'Nome',
+    principal: true,
+    conteudo: (p) => (
+      <CelulaPessoa
+        nome={p.nome}
+        detalhe={
+          <code className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+            {p.matricula}
+          </code>
+        }
+      />
+    ),
+  },
+  { chave: 'nascimento', rotulo: 'Nascimento', conteudo: (p) => formatarData(p.data_nascimento) },
+  {
+    chave: 'acoes',
+    rotulo: 'Ações',
+    acao: true,
+    conteudo: (p) => <HistoricoPresencas participanteId={p.id} rota="responsavel" />,
+  },
+]
 
 /**
  * Dependentes: participantes que o usuário representa (autorização por
@@ -51,74 +66,62 @@ export function Dependentes() {
     void carregar()
   }, [carregar])
 
+  const avisos = dependentes.filter((p) => p.faz_12_em)
+
   return (
-    <section className="mx-auto flex max-w-4xl flex-col gap-6">
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <UsersIcon className="size-5" aria-hidden="true" />
-            Meus dependentes
-          </CardTitle>
-          <CardDescription>Participantes que você representa.</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          {erro && (
-            <Alert variant="destructive" role="alert">
-              <AlertDescription>{erro}</AlertDescription>
-            </Alert>
-          )}
-          {dependentes
-            .filter((p) => p.faz_12_em)
-            .map((p) => (
-              <Alert key={p.id} role="status" data-testid="aviso-12-anos">
-                <AlertDescription>
-                  {p.nome} faz 12 anos em {formatarData(p.faz_12_em)}. Sem exceção inclusiva
-                  aprovada, a presença fica bloqueada a partir dessa data. Se for o caso, peça a
-                  exceção à coordenação do EBI.
-                </AlertDescription>
-              </Alert>
-            ))}
-          {dependentes.length === 0 && !erro && !carregando ? (
-            <div
-              data-testid="sem-dependentes"
-              className="flex flex-col items-center gap-2 rounded-lg border border-dashed p-8 text-center"
-            >
-              <UsersIcon className="size-8 text-muted-foreground opacity-60" aria-hidden="true" />
-              <p className="font-medium">Nenhum dependente vinculado.</p>
-              <p className="max-w-sm text-sm text-muted-foreground">
-                Peça o vínculo em Vínculos → Pedir vínculo. Quando a coordenação aprovar, a criança
-                aparecerá aqui.
-              </p>
-            </div>
-          ) : (
-            <Table data-testid="dependentes">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Nome</TableHead>
-                  <TableHead>Nascimento</TableHead>
-                  <TableHead>Matrícula</TableHead>
-                  <TableHead>Ações</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                <EstadoTabela colunas={4} carregando={carregando} vazio={false} mensagemVazio="" />
-                {dependentes.map((p) => (
-                  <TableRow key={p.id}>
-                    <TableCell className="font-medium whitespace-normal">{p.nome}</TableCell>
-                    <TableCell>{formatarData(p.data_nascimento)}</TableCell>
-                    <TableCell>
-                      <code>{p.matricula}</code>
-                    </TableCell>
-                    <TableCell>
-                      <HistoricoPresencas participanteId={p.id} rota="responsavel" />
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
+    <section className="mx-auto flex w-full max-w-5xl flex-col gap-6">
+      <PageHeader
+        preTitulo="Participantes"
+        titulo="Meus dependentes"
+        descricao="Participantes que você representa. Aparecem aqui apenas os vínculos aprovados e vigentes."
+      />
+
+      {erro ? (
+        <Alert variant="destructive">
+          <AlertDescription>{erro}</AlertDescription>
+        </Alert>
+      ) : null}
+
+      {avisos.map((p) => (
+        <Alert key={p.id} variant="warning" role="status" data-testid="aviso-12-anos">
+          <AlertTitle>Faz 12 anos em breve</AlertTitle>
+          <AlertDescription>
+            {p.nome} faz 12 anos em {formatarData(p.faz_12_em)}. Sem exceção inclusiva aprovada, a
+            presença fica bloqueada a partir dessa data. Se for o caso, peça a exceção à
+            coordenação do EBI.
+          </AlertDescription>
+        </Alert>
+      ))}
+
+      <SectionCard
+        titulo="Crianças e adolescentes"
+        descricao="Toque em Histórico para ver as presenças registradas."
+        icone={UsersIcon}
+        tom="pessoas"
+        acoes={
+          !carregando && !erro && dependentes.length > 0 ? (
+            <Badge variant="secondary">{dependentes.length}</Badge>
+          ) : null
+        }
+      >
+        {dependentes.length === 0 && !erro && !carregando ? (
+          <div data-testid="sem-dependentes">
+            <EmptyState
+              icone={UsersIcon}
+              titulo="Nenhum dependente vinculado."
+              descricao="Peça o vínculo em Vínculos → Pedir vínculo. Quando a coordenação aprovar, a criança aparecerá aqui."
+            />
+          </div>
+        ) : (
+          <TabelaResponsiva
+            colunas={COLUNAS}
+            itens={dependentes}
+            carregando={carregando}
+            mensagemVazio="Nenhum dependente vinculado."
+            testid="dependentes"
+          />
+        )}
+      </SectionCard>
     </section>
   )
 }

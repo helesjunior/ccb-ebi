@@ -1,24 +1,25 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { LinkIcon } from 'lucide-react'
+import {
+  CalendarIcon,
+  ChurchIcon,
+  HashIcon,
+  LinkIcon,
+  PhoneIcon,
+  UserIcon,
+  UsersIcon,
+} from 'lucide-react'
 
 import { api } from '../api/client'
 import { lerErro } from '../api/erro'
 import { cabecalhos, type ContextoAtuacao } from '../api/sessao'
 import type { components } from '../api/schema'
-import { Obrigatorio } from './Obrigatorio'
+import { FormField } from './FormField'
+import { SectionCard } from './SectionCard'
 import { Sugestoes } from './Sugestoes'
 import { hojeIso, SUGESTOES_RELACAO } from '@/lib/formatos'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import {
   Select,
   SelectContent,
@@ -106,29 +107,25 @@ export function PedirVinculo({
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <LinkIcon className="size-5" aria-hidden="true" />
-          Pedir vínculo
-        </CardTitle>
-        <CardDescription>
-          A coordenação do EBI confere o pedido e libera o acesso à criança.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
+    <SectionCard
+      titulo="Pedir vínculo"
+      icone={LinkIcon}
+      tom="admin"
+      descricao="A coordenação do EBI confere o pedido e libera o acesso à criança."
+    >
+      <div className="flex flex-col gap-4">
         {erro && (
           <Alert variant="destructive" role="alert">
             <AlertDescription>{erro}</AlertDescription>
           </Alert>
         )}
         {sucesso && (
-          <Alert data-testid="pedido-enviado">
+          <Alert variant="success" role="alert" data-testid="pedido-enviado">
             <AlertDescription>{sucesso}</AlertDescription>
           </Alert>
         )}
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Como pedir o vínculo">
           <Button
             type="button"
             variant={modo === 'matricula' ? 'default' : 'outline'}
@@ -149,49 +146,38 @@ export function PedirVinculo({
 
         <form onSubmit={enviar} className="flex flex-col gap-4">
           {modo === 'matricula' ? (
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="pedido-matricula">
-                Matrícula <Obrigatorio />
-              </Label>
+            <FormField rotulo="Matrícula" id="pedido-matricula" obrigatorio icone={HashIcon}>
               <Input
-                id="pedido-matricula"
                 value={matricula}
                 onChange={(e) => setMatricula(e.target.value.toUpperCase())}
                 autoComplete="off"
-                required
               />
-            </div>
+            </FormField>
           ) : (
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="pedido-nome-crianca">
-                Nome completo <Obrigatorio />
-              </Label>
-              <Input
-                id="pedido-nome-crianca"
-                value={nomeCrianca}
-                onChange={(e) => setNomeCrianca(e.target.value)}
-                required
-              />
-            </div>
+            <FormField
+              rotulo="Nome completo"
+              id="pedido-nome-crianca"
+              obrigatorio
+              icone={UserIcon}
+            >
+              <Input value={nomeCrianca} onChange={(e) => setNomeCrianca(e.target.value)} />
+            </FormField>
           )}
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="pedido-nascimento">
-              Data de nascimento <Obrigatorio />
-            </Label>
+          <FormField
+            rotulo="Data de nascimento"
+            id="pedido-nascimento"
+            obrigatorio
+            icone={CalendarIcon}
+          >
             <Input
-              id="pedido-nascimento"
               type="date"
               max={hojeIso()}
               value={nascimento}
               onChange={(e) => setNascimento(e.target.value)}
-              required
             />
-          </div>
+          </FormField>
           {modo === 'cadastro' && (
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="pedido-ebi">
-                EBI <Obrigatorio />
-              </Label>
+            <FormField rotulo="EBI" id="pedido-ebi" obrigatorio icone={ChurchIcon}>
               <Select value={ebiId} onValueChange={setEbiId}>
                 <SelectTrigger id="pedido-ebi" className="w-full">
                   <SelectValue placeholder="Selecione o EBI que a criança frequenta" />
@@ -204,31 +190,28 @@ export function PedirVinculo({
                   ))}
                 </SelectContent>
               </Select>
-            </div>
+            </FormField>
           )}
+          <FormField rotulo="Seu nome" id="pedido-nome" obrigatorio icone={UserIcon}>
+            <Input value={nome} onChange={(e) => setNome(e.target.value)} />
+          </FormField>
           <div className="flex flex-col gap-2">
-            <Label htmlFor="pedido-nome">
-              Seu nome <Obrigatorio />
-            </Label>
-            <Input id="pedido-nome" value={nome} onChange={(e) => setNome(e.target.value)} required />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="pedido-relacao">
-              Relação com a criança <Obrigatorio />
-            </Label>
-            <Sugestoes id="pedido-relacao-sugestoes" opcoes={SUGESTOES_RELACAO} />
-            <Input
-              list="pedido-relacao-sugestoes"
+            <FormField
+              rotulo="Relação com a criança"
               id="pedido-relacao"
-              value={tipoRelacao}
-              onChange={(e) => setTipoRelacao(e.target.value)}
-              required
-            />
+              obrigatorio
+              icone={UsersIcon}
+            >
+              <Input
+                list="pedido-relacao-sugestoes"
+                value={tipoRelacao}
+                onChange={(e) => setTipoRelacao(e.target.value)}
+              />
+            </FormField>
+            <Sugestoes id="pedido-relacao-sugestoes" opcoes={SUGESTOES_RELACAO} />
           </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="pedido-telefone">Telefone (opcional)</Label>
+          <FormField rotulo="Telefone (opcional)" id="pedido-telefone" icone={PhoneIcon}>
             <Input
-              id="pedido-telefone"
               type="tel"
               inputMode="tel"
               autoComplete="tel"
@@ -236,7 +219,7 @@ export function PedirVinculo({
               value={telefone}
               onChange={(e) => setTelefone(e.target.value)}
             />
-          </div>
+          </FormField>
           <Button
             type="submit"
             disabled={enviando || (modo === 'cadastro' && !ebiId)}
@@ -245,7 +228,7 @@ export function PedirVinculo({
             {enviando ? 'Enviando…' : 'Enviar pedido'}
           </Button>
         </form>
-      </CardContent>
-    </Card>
+      </div>
+    </SectionCard>
   )
 }

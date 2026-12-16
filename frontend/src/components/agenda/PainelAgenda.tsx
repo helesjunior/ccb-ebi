@@ -1,4 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import {
+  CalendarClockIcon,
+  CalendarDaysIcon,
+  CalendarIcon,
+  ClockIcon,
+  TagIcon,
+} from 'lucide-react'
 import { toast } from 'sonner'
 
 import { api } from '../../api/client'
@@ -6,18 +13,17 @@ import { lerErro } from '../../api/erro'
 import { cabecalhos } from '../../api/sessao'
 import type { components } from '../../api/schema'
 import { ConfirmarAcao } from '../ConfirmarAcao'
-import { EstadoTabela } from '../EstadoTabela'
+import { FormField } from '../FormField'
+import { SectionCard } from '../SectionCard'
+import { StatusBadge } from '../StatusBadge'
+import { TabelaResponsiva, type ColunaTabela } from '../TabelaResponsiva'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
+import { CampoComIcone, Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { formatarData, hojeIso, rotuloStatus } from '@/lib/formatos'
 
@@ -162,107 +168,191 @@ export function PainelAgenda({ ebiId, podeGerenciar, onAgendaAlterada }: {
     })
   }
 
+  const colunasFaixas: ColunaTabela<Faixa>[] = [
+    {
+      chave: 'dia',
+      rotulo: 'Dia da semana',
+      principal: true,
+      conteudo: (faixa) => DIAS[faixa.dia_semana ?? 0] || '—',
+    },
+    {
+      chave: 'horario',
+      rotulo: 'Horário',
+      conteudo: (faixa) => `${faixa.hora_inicio} – ${faixa.hora_fim}`,
+    },
+    {
+      chave: 'vigencia',
+      rotulo: 'Vigência',
+      conteudo: (faixa) =>
+        `${formatarData(faixa.inicio_vigencia)} – ${faixa.fim_vigencia ? formatarData(faixa.fim_vigencia) : 'Sem fim'}`,
+    },
+    {
+      chave: 'situacao',
+      rotulo: 'Situação',
+      conteudo: (faixa) => <StatusBadge estado={situacaoFaixa(faixa)} />,
+    },
+  ]
+
+  if (podeGerenciar) {
+    colunasFaixas.push({
+      chave: 'acoes',
+      rotulo: 'Ações',
+      acao: true,
+      conteudo: (faixa) =>
+        faixa.id && situacaoFaixa(faixa) !== 'encerrada' ? (
+          <ConfirmarAcao
+            titulo="Encerrar esta faixa?"
+            descricao="Esta faixa deixará de gerar novas sessões. As sessões já existentes serão preservadas."
+            rotuloConfirmar="Encerrar faixa"
+            onConfirmar={() => escrever(() => api.DELETE('/agenda/{id}', { params: { path: { id: faixa.id! } }, headers: cabecalhos() }), 'Faixa encerrada.')}
+          >
+            <Button type="button" variant="outline" size="sm" disabled={enviando}>Encerrar</Button>
+          </ConfirmarAcao>
+        ) : null,
+    })
+  }
+
+  const colunasExcecoes: ColunaTabela<Excecao>[] = [
+    {
+      chave: 'data',
+      rotulo: 'Data',
+      principal: true,
+      conteudo: (excecao) => formatarData(excecao.data),
+    },
+    {
+      chave: 'tipo',
+      rotulo: 'Tipo',
+      conteudo: (excecao) => (
+        <StatusBadge estado={excecao.tipo ?? ''}>{rotuloStatus(excecao.tipo)}</StatusBadge>
+      ),
+    },
+    {
+      chave: 'horario',
+      rotulo: 'Horário',
+      conteudo: (excecao) =>
+        excecao.hora_inicio ? `${excecao.hora_inicio} – ${excecao.hora_fim}` : 'dia inteiro',
+    },
+    {
+      chave: 'motivo',
+      rotulo: 'Motivo',
+      conteudo: (excecao) => <span className="whitespace-normal">{excecao.motivo}</span>,
+    },
+  ]
+
+  if (podeGerenciar) {
+    colunasExcecoes.push({
+      chave: 'acoes',
+      rotulo: 'Ações',
+      acao: true,
+      conteudo: (excecao) =>
+        excecao.id ? (
+          <ConfirmarAcao
+            titulo="Remover esta exceção?"
+            descricao="A exceção deixará de ser aplicada na geração de sessões."
+            rotuloConfirmar="Remover exceção"
+            onConfirmar={() => escrever(() => api.DELETE('/agenda-exceptions/{id}', { params: { path: { id: excecao.id! } }, headers: cabecalhos() }), 'Exceção removida.')}
+          >
+            <Button type="button" variant="outline" size="sm" disabled={enviando}>Remover</Button>
+          </ConfirmarAcao>
+        ) : null,
+    })
+  }
+
   return (
-    <Card>
-      <CardHeader><CardTitle>Agenda</CardTitle></CardHeader>
-      <CardContent className="flex flex-col gap-4">
+    <SectionCard
+      titulo="Agenda"
+      descricao="Faixas de horário e exceções usadas ao gerar as sessões do EBI."
+      icone={CalendarClockIcon}
+    >
+      <div className="flex flex-col gap-4">
         {erro && <Alert variant="destructive" role="alert"><AlertDescription>{erro}</AlertDescription></Alert>}
         <Tabs defaultValue="faixas">
           <TabsList aria-label="Agenda"><TabsTrigger value="faixas">Faixas</TabsTrigger><TabsTrigger value="excecoes">Exceções</TabsTrigger></TabsList>
           <TabsContent value="faixas" className="flex flex-col gap-6">
-            <Table>
-              <TableHeader><TableRow>
-                <TableHead>Dia da semana</TableHead><TableHead>Horário</TableHead><TableHead>Vigência</TableHead><TableHead>Situação</TableHead>{podeGerenciar && <TableHead>Ações</TableHead>}
-              </TableRow></TableHeader>
-              <TableBody>
-                <EstadoTabela colunas={podeGerenciar ? 5 : 4} carregando={carregando} vazio={faixas.length === 0} mensagemVazio="Nenhuma faixa cadastrada." />
-                {!carregando && faixas.map((faixa) => (
-                  <TableRow key={faixa.id}>
-                    <TableCell>{DIAS[faixa.dia_semana ?? 0] || '—'}</TableCell>
-                    <TableCell>{faixa.hora_inicio} – {faixa.hora_fim}</TableCell>
-                    <TableCell>{formatarData(faixa.inicio_vigencia)} – {faixa.fim_vigencia ? formatarData(faixa.fim_vigencia) : 'Sem fim'}</TableCell>
-                    <TableCell>{situacaoFaixa(faixa)}</TableCell>
-                    {podeGerenciar && <TableCell>
-                      {faixa.id && situacaoFaixa(faixa) !== 'encerrada' && (
-                        <ConfirmarAcao titulo="Encerrar esta faixa?" descricao="Esta faixa deixará de gerar novas sessões. As sessões já existentes serão preservadas." rotuloConfirmar="Encerrar faixa" onConfirmar={() => escrever(() => api.DELETE('/agenda/{id}', { params: { path: { id: faixa.id! } }, headers: cabecalhos() }), 'Faixa encerrada.')}>
-                          <Button type="button" variant="outline" size="sm" disabled={enviando}>Encerrar</Button>
-                        </ConfirmarAcao>
-                      )}
-                    </TableCell>}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <TabelaResponsiva
+              colunas={colunasFaixas}
+              itens={faixas}
+              carregando={carregando}
+              mensagemVazio="Nenhuma faixa cadastrada."
+            />
             {podeGerenciar && (
               <form onSubmit={criarFaixa} className="grid gap-4 sm:grid-cols-2">
                 <h3 className="font-semibold sm:col-span-2">Nova faixa</h3>
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="agenda-dia">Dia da semana</Label>
-                  <Select value={dia} onValueChange={setDia} disabled={enviando}>
-                    <SelectTrigger id="agenda-dia" className="w-full"><SelectValue /></SelectTrigger>
-                    <SelectContent>{DIAS.slice(1).map((nome, indice) => <SelectItem key={nome} value={String(indice + 1)}>{nome}</SelectItem>)}</SelectContent>
-                  </Select>
+                  <CampoComIcone icone={CalendarDaysIcon}>
+                    <Select value={dia} onValueChange={setDia} disabled={enviando}>
+                      <SelectTrigger id="agenda-dia" className="w-full"><SelectValue /></SelectTrigger>
+                      <SelectContent>{DIAS.slice(1).map((nome, indice) => <SelectItem key={nome} value={String(indice + 1)}>{nome}</SelectItem>)}</SelectContent>
+                    </Select>
+                  </CampoComIcone>
                 </div>
-                <div className="flex flex-col gap-2"><Label htmlFor="agenda-inicio">Hora de início</Label><Input id="agenda-inicio" type="time" value={horaInicio} onChange={(e) => setHoraInicio(e.target.value)} required disabled={enviando} /></div>
-                <div className="flex flex-col gap-2"><Label htmlFor="agenda-fim">Hora de fim</Label><Input id="agenda-fim" type="time" value={horaFim} onChange={(e) => setHoraFim(e.target.value)} required disabled={enviando} /></div>
-                <div className="flex flex-col gap-2"><Label htmlFor="agenda-vigencia-inicio">Início da vigência</Label><Input id="agenda-vigencia-inicio" type="date" value={inicioVigencia} max={fimVigencia || undefined} onChange={(e) => setInicioVigencia(e.target.value)} required disabled={enviando} /></div>
-                <div className="flex flex-col gap-2"><Label htmlFor="agenda-vigencia-fim">Fim da vigência (opcional)</Label><Input id="agenda-vigencia-fim" type="date" value={fimVigencia} min={inicioVigencia || undefined} onChange={(e) => setFimVigencia(e.target.value)} disabled={enviando} /></div>
+                <FormField rotulo="Hora de início" id="agenda-inicio" icone={ClockIcon}>
+                  <Input type="time" value={horaInicio} onChange={(e) => setHoraInicio(e.target.value)} required disabled={enviando} />
+                </FormField>
+                <FormField rotulo="Hora de fim" id="agenda-fim" icone={ClockIcon}>
+                  <Input type="time" value={horaFim} onChange={(e) => setHoraFim(e.target.value)} required disabled={enviando} />
+                </FormField>
+                <FormField rotulo="Início da vigência" id="agenda-vigencia-inicio" icone={CalendarIcon}>
+                  <Input type="date" value={inicioVigencia} max={fimVigencia || undefined} onChange={(e) => setInicioVigencia(e.target.value)} required disabled={enviando} />
+                </FormField>
+                <FormField rotulo="Fim da vigência (opcional)" id="agenda-vigencia-fim" icone={CalendarIcon}>
+                  <Input type="date" value={fimVigencia} min={inicioVigencia || undefined} onChange={(e) => setFimVigencia(e.target.value)} disabled={enviando} />
+                </FormField>
                 <Button type="submit" className="sm:col-span-2 sm:justify-self-start" disabled={enviando || carregando || !horaInicio || !horaFim || !inicioVigencia}>Criar faixa</Button>
               </form>
             )}
           </TabsContent>
           <TabsContent value="excecoes" className="flex flex-col gap-6">
-            <Table>
-              <TableHeader><TableRow>
-                <TableHead>Data</TableHead><TableHead>Tipo</TableHead><TableHead>Horário</TableHead><TableHead>Motivo</TableHead>{podeGerenciar && <TableHead>Ações</TableHead>}
-              </TableRow></TableHeader>
-              <TableBody>
-                <EstadoTabela colunas={podeGerenciar ? 5 : 4} carregando={carregando} vazio={excecoes.length === 0} mensagemVazio="Nenhuma exceção cadastrada." />
-                {!carregando && excecoes.map((excecao) => (
-                  <TableRow key={excecao.id}>
-                    <TableCell>{formatarData(excecao.data)}</TableCell><TableCell>{rotuloStatus(excecao.tipo)}</TableCell>
-                    <TableCell>{excecao.hora_inicio ? `${excecao.hora_inicio} – ${excecao.hora_fim}` : 'dia inteiro'}</TableCell>
-                    <TableCell className="whitespace-normal">{excecao.motivo}</TableCell>
-                    {podeGerenciar && <TableCell>{excecao.id && (
-                      <ConfirmarAcao titulo="Remover esta exceção?" descricao="A exceção deixará de ser aplicada na geração de sessões." rotuloConfirmar="Remover exceção" onConfirmar={() => escrever(() => api.DELETE('/agenda-exceptions/{id}', { params: { path: { id: excecao.id! } }, headers: cabecalhos() }), 'Exceção removida.')}>
-                        <Button type="button" variant="outline" size="sm" disabled={enviando}>Remover</Button>
-                      </ConfirmarAcao>
-                    )}</TableCell>}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <TabelaResponsiva
+              colunas={colunasExcecoes}
+              itens={excecoes}
+              carregando={carregando}
+              mensagemVazio="Nenhuma exceção cadastrada."
+            />
             {podeGerenciar && (
               <form onSubmit={criarExcecao} className="grid gap-4 sm:grid-cols-2">
                 <h3 className="font-semibold sm:col-span-2">Nova exceção</h3>
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="excecao-tipo">Tipo</Label>
-                  <Select value={tipo} onValueChange={(valor) => setTipo(valor as TipoExcecao)} disabled={enviando}>
-                    <SelectTrigger id="excecao-tipo" className="w-full"><SelectValue /></SelectTrigger>
-                    <SelectContent>{TIPOS.map((valor) => <SelectItem key={valor} value={valor}>{rotuloStatus(valor)}</SelectItem>)}</SelectContent>
-                  </Select>
+                  <CampoComIcone icone={TagIcon}>
+                    <Select value={tipo} onValueChange={(valor) => setTipo(valor as TipoExcecao)} disabled={enviando}>
+                      <SelectTrigger id="excecao-tipo" className="w-full"><SelectValue /></SelectTrigger>
+                      <SelectContent>{TIPOS.map((valor) => <SelectItem key={valor} value={valor}>{rotuloStatus(valor)}</SelectItem>)}</SelectContent>
+                    </Select>
+                  </CampoComIcone>
                 </div>
-                <div className="flex flex-col gap-2"><Label htmlFor="excecao-data">Data</Label><Input id="excecao-data" type="date" value={dataExcecao} onChange={(e) => setDataExcecao(e.target.value)} required disabled={enviando} /></div>
+                <FormField rotulo="Data" id="excecao-data" icone={CalendarIcon}>
+                  <Input type="date" value={dataExcecao} onChange={(e) => setDataExcecao(e.target.value)} required disabled={enviando} />
+                </FormField>
                 {horarioEspecial && <>
                   <div className="flex flex-col gap-2 sm:col-span-2">
                     <Label htmlFor="excecao-faixa">Faixa (obrigatória para horário especial)</Label>
-                    <Select value={faixaId} onValueChange={setFaixaId} disabled={enviando} required>
-                      <SelectTrigger id="excecao-faixa" className="w-full" aria-required="true"><SelectValue placeholder="Selecione uma faixa" /></SelectTrigger>
-                      <SelectContent>{faixas.filter((faixa) => faixa.id).map((faixa) => (
-                        <SelectItem key={faixa.id} value={faixa.id!}>{DIAS[faixa.dia_semana ?? 0]} · {faixa.hora_inicio} – {faixa.hora_fim} · {formatarData(faixa.inicio_vigencia)}</SelectItem>
-                      ))}</SelectContent>
-                    </Select>
+                    <CampoComIcone icone={CalendarDaysIcon}>
+                      <Select value={faixaId} onValueChange={setFaixaId} disabled={enviando} required>
+                        <SelectTrigger id="excecao-faixa" className="w-full" aria-required="true"><SelectValue placeholder="Selecione uma faixa" /></SelectTrigger>
+                        <SelectContent>{faixas.filter((faixa) => faixa.id).map((faixa) => (
+                          <SelectItem key={faixa.id} value={faixa.id!}>{DIAS[faixa.dia_semana ?? 0]} · {faixa.hora_inicio} – {faixa.hora_fim} · {formatarData(faixa.inicio_vigencia)}</SelectItem>
+                        ))}</SelectContent>
+                      </Select>
+                    </CampoComIcone>
                   </div>
-                  <div className="flex flex-col gap-2"><Label htmlFor="excecao-inicio">Hora de início</Label><Input id="excecao-inicio" type="time" value={excecaoInicio} onChange={(e) => setExcecaoInicio(e.target.value)} required disabled={enviando} /></div>
-                  <div className="flex flex-col gap-2"><Label htmlFor="excecao-fim">Hora de fim</Label><Input id="excecao-fim" type="time" value={excecaoFim} onChange={(e) => setExcecaoFim(e.target.value)} required disabled={enviando} /></div>
+                  <FormField rotulo="Hora de início" id="excecao-inicio" icone={ClockIcon}>
+                    <Input type="time" value={excecaoInicio} onChange={(e) => setExcecaoInicio(e.target.value)} required disabled={enviando} />
+                  </FormField>
+                  <FormField rotulo="Hora de fim" id="excecao-fim" icone={ClockIcon}>
+                    <Input type="time" value={excecaoFim} onChange={(e) => setExcecaoFim(e.target.value)} required disabled={enviando} />
+                  </FormField>
                 </>}
-                <div className="flex flex-col gap-2 sm:col-span-2"><Label htmlFor="excecao-motivo">Motivo (obrigatório, 3 a 247 caracteres)</Label><Input id="excecao-motivo" value={motivo} onChange={(e) => setMotivo(e.target.value)} minLength={3} maxLength={247} required disabled={enviando} /></div>
+                <FormField rotulo="Motivo (obrigatório, 3 a 247 caracteres)" id="excecao-motivo" className="sm:col-span-2" icone={TagIcon}>
+                  <Input value={motivo} onChange={(e) => setMotivo(e.target.value)} minLength={3} maxLength={247} required disabled={enviando} />
+                </FormField>
                 <Button type="submit" className="sm:col-span-2 sm:justify-self-start" disabled={enviando || carregando || !dataExcecao || motivo.trim().length < 3 || (horarioEspecial && (!faixaId || !excecaoInicio || !excecaoFim))}>Criar exceção</Button>
               </form>
             )}
           </TabsContent>
         </Tabs>
-      </CardContent>
-    </Card>
+      </div>
+    </SectionCard>
   )
 }

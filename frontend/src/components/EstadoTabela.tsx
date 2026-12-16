@@ -1,11 +1,14 @@
-import { InboxIcon, Loader2Icon } from 'lucide-react'
+import { InboxIcon } from 'lucide-react'
 
+import { EmptyState } from '@/components/EmptyState'
+import { LoadingState } from '@/components/LoadingState'
 import { TableCell, TableRow } from '@/components/ui/table'
 
 /**
- * Linha única de estado para tabelas: "carregando" enquanto a primeira página
- * não chega e "vazio" quando não há linhas. Some quando há dados, sem mudar a
- * estrutura da tabela (cabeçalhos continuam visíveis).
+ * Linha única de estado para tabelas: esqueleto enquanto a primeira página não
+ * chega e estado vazio quando não há linhas. Some quando há dados, sem mudar a
+ * estrutura da tabela (cabeçalhos continuam visíveis). A API é a mesma de
+ * antes; por dentro delega a `LoadingState`/`EmptyState` (spec 5.2).
  */
 export function EstadoTabela({
   colunas,
@@ -21,17 +24,11 @@ export function EstadoTabela({
   if (!carregando && !vazio) return null
   return (
     <TableRow className="hover:bg-transparent">
-      <TableCell colSpan={colunas} className="py-8 text-center text-muted-foreground">
+      <TableCell colSpan={colunas} className="py-6">
         {carregando ? (
-          <span role="status" className="inline-flex items-center gap-2">
-            <Loader2Icon className="size-4 animate-spin" aria-hidden="true" />
-            Carregando…
-          </span>
+          <LoadingState variante="tabela" linhas={2} />
         ) : (
-          <span className="inline-flex flex-col items-center gap-2">
-            <InboxIcon className="size-6 opacity-60" aria-hidden="true" />
-            {mensagemVazio}
-          </span>
+          <EmptyState compacto icone={InboxIcon} titulo={mensagemVazio} className="py-2" />
         )}
       </TableCell>
     </TableRow>

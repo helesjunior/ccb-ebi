@@ -114,7 +114,8 @@ describe('Pedir vinculo', () => {
     await user.type(screen.getByLabelText(/Nome completo/), 'Ana Souza')
     await preencherComum(user)
     await waitFor(() => expect(screen.getAllByRole('option', { hidden: true }).length).toBeGreaterThan(0))
-    fireEvent.change(document.querySelector('select')!, { target: { value: 'e2' } })
+    await user.click(screen.getByRole('combobox', { name: 'EBI' }))
+    await user.click(await screen.findByRole('option', { name: /EBI Norte/ }))
     await user.click(screen.getByRole('button', { name: 'Enviar pedido' }))
 
     expect(await screen.findByTestId('pedido-enviado')).toHaveTextContent('Matrícula 7K2M9QXAT')

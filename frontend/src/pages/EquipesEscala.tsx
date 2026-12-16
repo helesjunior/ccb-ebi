@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { UserPlusIcon, UsersIcon, UsersRoundIcon } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { api } from '../api/client'
@@ -16,12 +17,12 @@ import {
   type EquipeResumo,
 } from '../api/escalas'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from '@/components/ui/table'
+import { CelulaPessoa } from '../components/CelulaPessoa'
+import { PageHeader } from '../components/PageHeader'
+import { SectionCard } from '../components/SectionCard'
+import { StatusBadge } from '../components/StatusBadge'
+import { TabelaResponsiva, type ColunaTabela } from '../components/TabelaResponsiva'
 
 type Usuario = components['schemas']['Usuario']
 
@@ -141,18 +142,95 @@ export function EquipesEscala({
   const temEquipeMinha = equipes.some((e) => e.coordenadora_id === eu)
   const podeCriar = podeGerir && !temEquipeMinha && eu !== ''
 
+  const colunasEquipes: ColunaTabela<EquipeResumo>[] = [
+    {
+      chave: 'coordenacao',
+      rotulo: 'Coordenação',
+      principal: true,
+      conteudo: (item) => <CelulaPessoa nome={item.coordenadora_nome ?? 'Coordenadora'} />,
+    },
+    {
+      chave: 'membros',
+      rotulo: 'Membros',
+      conteudo: (item) => `${item.quantidade_membros ?? 0} ${(item.quantidade_membros ?? 0) === 1 ? 'membro' : 'membros'}`,
+    },
+    {
+      chave: 'situacao',
+      rotulo: 'Situação',
+      conteudo: (item) =>
+        item.coordenadora_sem_vinculo ? (
+          <StatusBadge estado="bloqueado" icone>coordenadora sem vínculo</StatusBadge>
+        ) : (
+          '—'
+        ),
+    },
+    {
+      chave: 'acoes',
+      rotulo: 'Ações',
+      acao: true,
+      conteudo: (item) => (
+        <Button
+          type="button"
+          variant={item.id === equipe?.id ? 'secondary' : 'outline'}
+          size="sm"
+          onClick={() => void abrirEquipe(item.id ?? '')}
+        >
+          Abrir
+        </Button>
+      ),
+    },
+  ]
+
+  const colunasMembros: ColunaTabela<NonNullable<Equipe['membros']>[number]>[] = [
+    {
+      chave: 'pessoa',
+      rotulo: 'Pessoa',
+      principal: true,
+      conteudo: (membro) => <CelulaPessoa nome={membro.nome ?? '—'} />,
+    },
+    {
+      chave: 'situacao',
+      rotulo: 'Situação',
+      conteudo: (membro) =>
+        membro.sem_vinculo ? (
+          <StatusBadge estado="bloqueado" icone>sem vínculo</StatusBadge>
+        ) : (
+          <StatusBadge estado="vigente" />
+        ),
+    },
+  ]
+
+  if (escreve) {
+    colunasMembros.push({
+      chave: 'acoes',
+      rotulo: 'Ações',
+      acao: true,
+      conteudo: (membro) => (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          disabled={enviando}
+          onClick={() => void executar(
+            () => retirarMembroEquipe(equipe?.id ?? '', membro.usuario_id ?? ''),
+            'Membro retirado da equipe.',
+          )}
+        >
+          Retirar
+        </Button>
+      ),
+    })
+  }
+
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold">Equipes de escala</h1>
-        <p className="text-sm text-muted-foreground">
-          Cada coordenadora monta a própria equipe de auxiliares; a escala de uma sessão nasce de uma delas.
-          Uma auxiliar pode estar em mais de uma equipe.
-        </p>
-      </div>
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
+      <PageHeader
+        preTitulo="Sessões e escalas"
+        descricao="Cada coordenadora monta a própria equipe de auxiliares; a escala de uma sessão nasce de uma delas. Uma auxiliar pode estar em mais de uma equipe."
+      />
 
       {erro && (
-        <Alert variant="destructive">
+        <Alert variant="destructive" role="alert">
           <AlertDescription>{erro}</AlertDescription>
         </Alert>
       )}
@@ -173,100 +251,52 @@ export function EquipesEscala({
         </div>
       )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Equipes do EBI</CardTitle>
-          <CardDescription>Toque em uma equipe para ver e ajustar os membros.</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          {carregando ? (
-            <p className="text-sm text-muted-foreground">Carregando…</p>
-          ) : equipes.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Nenhuma equipe criada neste EBI.</p>
-          ) : (
-            <ul className="flex flex-col gap-2">
-              {equipes.map((item) => (
-                <li key={item.id}>
-                  <Button
-                    type="button"
-                    variant={item.id === equipe?.id ? 'secondary' : 'ghost'}
-                    className="h-auto w-full justify-start gap-2 px-3 py-2"
-                    onClick={() => void abrirEquipe(item.id ?? '')}
-                  >
-                    <span className="font-medium">{item.coordenadora_nome ?? 'Coordenadora'}</span>
-                    <span className="text-muted-foreground">
-                      · {item.quantidade_membros ?? 0} {(item.quantidade_membros ?? 0) === 1 ? 'membro' : 'membros'}
-                    </span>
-                    {item.coordenadora_sem_vinculo && <Badge variant="destructive">coordenadora sem vínculo</Badge>}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-
+      <SectionCard
+        titulo="Equipes do EBI"
+        descricao="Abra uma equipe para ver e ajustar os membros."
+        icone={UsersRoundIcon}
+      >
+        <div className="flex flex-col gap-4">
+          <TabelaResponsiva
+            colunas={colunasEquipes}
+            itens={equipes}
+            carregando={carregando}
+            mensagemVazio="Nenhuma equipe criada neste EBI."
+            rotulo="Equipes do EBI"
+          />
           {podeCriar && (
             <Button type="button" className="self-start" disabled={enviando} onClick={() => void criarMinha()}>
+              <UserPlusIcon aria-hidden="true" />
               Criar minha equipe
             </Button>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </SectionCard>
 
       {equipe && (
-        <Card>
-          <CardHeader>
-            <CardTitle>
+        <SectionCard
+          icone={UsersIcon}
+          titulo={(
+            <span className="flex flex-wrap items-center gap-2">
               Equipe de {equipe.coordenadora_nome ?? 'coordenadora'}
-              {equipe.coordenadora_sem_vinculo && <Badge variant="destructive" className="ml-2">coordenadora sem vínculo</Badge>}
-            </CardTitle>
-            <CardDescription>
-              {escreve
-                ? 'Você é a dona desta equipe e pode incluir e retirar pessoas.'
-                : 'Somente a dona da equipe inclui e retira pessoas.'}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            {(equipe.membros ?? []).length === 0 ? (
-              <p className="text-sm text-muted-foreground">Equipe ainda sem membros.</p>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Pessoa</TableHead>
-                    <TableHead>Situação</TableHead>
-                    {escreve && <TableHead className="text-right">Ações</TableHead>}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {(equipe.membros ?? []).map((membro) => (
-                    <TableRow key={membro.usuario_id}>
-                      <TableCell>{membro.nome}</TableCell>
-                      <TableCell>
-                        {membro.sem_vinculo
-                          ? <Badge variant="destructive">sem vínculo</Badge>
-                          : <span className="text-sm text-muted-foreground">Vigente</span>}
-                      </TableCell>
-                      {escreve && (
-                        <TableCell className="text-right">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            disabled={enviando}
-                            onClick={() => void executar(
-                              () => retirarMembroEquipe(equipe.id ?? '', membro.usuario_id ?? ''),
-                              'Membro retirado da equipe.',
-                            )}
-                          >
-                            Retirar
-                          </Button>
-                        </TableCell>
-                      )}
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
+              {equipe.coordenadora_sem_vinculo && (
+                <StatusBadge estado="bloqueado" icone>coordenadora sem vínculo</StatusBadge>
+              )}
+            </span>
+          )}
+          descricao={
+            escreve
+              ? 'Você é a dona desta equipe e pode incluir e retirar pessoas.'
+              : 'Somente a dona da equipe inclui e retira pessoas.'
+          }
+        >
+          <div className="flex flex-col gap-4">
+            <TabelaResponsiva
+              colunas={colunasMembros}
+              itens={equipe.membros ?? []}
+              mensagemVazio="Equipe ainda sem membros."
+              rotulo="Membros da equipe"
+            />
 
             {escreve && (
               <div className="flex flex-col gap-2">
@@ -294,8 +324,8 @@ export function EquipesEscala({
                 )}
               </div>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </SectionCard>
       )}
     </div>
   )

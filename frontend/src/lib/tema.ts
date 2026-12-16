@@ -1,10 +1,35 @@
 export type Tema = 'light' | 'dark' | 'system'
 
 const CHAVE = 'ebi.tema'
+/** Aviso interno para quem exibe o tema (ex.: `TemaToggle`) quando outro componente o troca. */
+const EVENTO_TEMA = 'ebi:tema'
 
 export function lerTema(): Tema {
-  const bruto = localStorage.getItem(CHAVE)
-  return bruto === 'light' || bruto === 'dark' || bruto === 'system' ? bruto : 'system'
+  try {
+    const bruto = localStorage.getItem(CHAVE)
+    return bruto === 'light' || bruto === 'dark' || bruto === 'system' ? bruto : 'system'
+  } catch {
+    // Armazenamento indisponível (modo privado, política do navegador): usa o padrão.
+    return 'system'
+  }
+}
+
+/** Grava e aplica um tema escolhido fora do botão de alternância (paleta de comandos). */
+export function definirTema(tema: Tema): Tema {
+  try {
+    localStorage.setItem(CHAVE, tema)
+  } catch {
+    // Sem persistência: o tema vale para esta aba.
+  }
+  aplicarTema(tema)
+  window.dispatchEvent(new Event(EVENTO_TEMA))
+  return tema
+}
+
+/** Reage a `definirTema` chamado por outro componente. Devolve a função de limpeza. */
+export function observarTemaEscolhido(aoMudar: () => void): () => void {
+  window.addEventListener(EVENTO_TEMA, aoMudar)
+  return () => window.removeEventListener(EVENTO_TEMA, aoMudar)
 }
 
 export function aplicarTema(tema: Tema): void {
@@ -12,6 +37,27 @@ export function aplicarTema(tema: Tema): void {
     tema === 'dark' ||
     (tema === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
   document.documentElement.classList.toggle('dark', escuro)
+  atualizarCorDoTema(escuro)
+}
+
+/**
+ * Mantém a barra do navegador coerente com o tema efetivo. As duas tags
+ * `theme-color` de `index.html` (uma por `prefers-color-scheme`) continuam
+ * valendo como padrão; a que não corresponde ao tema escolhido é desligada.
+ */
+function atualizarCorDoTema(escuro: boolean): void {
+  const metas = document.querySelectorAll<HTMLMetaElement>(
+    'meta[name="theme-color"][data-tema]',
+  )
+  metas.forEach((meta) => {
+    const doEscuro = meta.dataset.tema === 'escuro'
+    meta.media =
+      doEscuro === escuro
+        ? doEscuro
+          ? '(prefers-color-scheme: dark)'
+          : '(prefers-color-scheme: light)'
+        : 'not all'
+  })
 }
 
 /**
@@ -41,7 +87,11 @@ export function alternarTema(): Tema {
         : window.matchMedia('(prefers-color-scheme: dark)').matches
           ? 'light'
           : 'dark'
-  localStorage.setItem(CHAVE, proximo)
+  try {
+    localStorage.setItem(CHAVE, proximo)
+  } catch {
+    // Sem persistência: a alternância continua valendo para esta aba.
+  }
   aplicarTema(proximo)
   return proximo
 }

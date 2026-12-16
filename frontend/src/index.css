@@ -2,6 +2,39 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* ---------------------------------------------------------------------------
+ * Fontes empacotadas (sem CDN): Lexend nos títulos, Source Sans 3 no corpo.
+ * Só o conjunto `latin` (cobre os acentos do português); `latin-ext`,
+ * `cyrillic`, `greek` e `vietnamese` ficam de fora para não estourar o
+ * orçamento de 150 KB. Arquivos servidos pelo Vite a partir do node_modules.
+ * ------------------------------------------------------------------------- */
+@font-face {
+  font-family: 'Lexend Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('@fontsource-variable/lexend/files/lexend-latin-wght-normal.woff2')
+    format('woff2-variations');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Source Sans 3 Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 900;
+  src: url('@fontsource-variable/source-sans-3/files/source-sans-3-latin-wght-normal.woff2')
+    format('woff2-variations');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* ---------------------------------------------------------------------------
+ * Tokens semânticos expostos ao Tailwind (`bg-background`, `text-sidebar-muted`,
+ * `font-heading`, `text-sm`...). Todo token novo precisa do seu `--color-*`:
+ * sem o mapeamento a classe não é gerada e o Tailwind não avisa.
+ * ------------------------------------------------------------------------- */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -11,6 +44,7 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -18,65 +52,336 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-destructive-strong: var(--destructive-strong);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-success-soft: var(--success-soft);
+  --color-success-strong: var(--success-strong);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-strong: var(--warning-strong);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-info-soft: var(--info-soft);
+  --color-info-strong: var(--info-strong);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-to: var(--sidebar-to);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-active: var(--sidebar-active);
+  --color-sidebar-indicator: var(--sidebar-indicator);
+  --color-accent-gold: var(--accent-gold);
+  --color-accent-gold-foreground: var(--accent-gold-foreground);
+
+  /* Tons por grupo do menu e dos atalhos: par `-soft` (fundo) / `-strong` (ícone). */
+  --color-tone-sessoes-soft: var(--tone-sessoes-soft);
+  --color-tone-sessoes-strong: var(--tone-sessoes-strong);
+  --color-tone-pessoas-soft: var(--tone-pessoas-soft);
+  --color-tone-pessoas-strong: var(--tone-pessoas-strong);
+  --color-tone-admin-soft: var(--tone-admin-soft);
+  --color-tone-admin-strong: var(--tone-admin-strong);
+  --color-tone-conta-soft: var(--tone-conta-soft);
+  --color-tone-conta-strong: var(--tone-conta-strong);
+
+  /* Gráficos: só para série numérica real (sparkline/barra). */
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  /* Raios em sistema: 6 px (campo, selo), 8 px (botão, item), 12 px (cartão). */
+  --radius-sm: calc(var(--radius) * 0.5);
+  --radius-md: calc(var(--radius) * 0.6667);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-xl: calc(var(--radius) * 1.3333);
+
+  --font-sans: var(--fonte-corpo);
+  --font-heading: var(--fonte-titulos);
+
+  /* Movimento: só duas durações e uma curva (spec 3). */
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-in-out: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Escala tipográfica: 12/14/16/18/20/24/32, entrelinha 1,5 no corpo e 1,25
+     nos títulos. Sobrescreve as chaves padrão (as classes continuam
+     `text-sm`...); nomes novos como `text-lead` seriam lidos como cor pelo
+     tailwind-merge. */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.3125rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.6875rem;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 1.875rem;
+  --text-3xl: 2rem;
+  --text-3xl--line-height: 2.5rem;
+}
+
+/* Sombras em `@theme` (sem `inline`): as utilidades passam a ler
+   `var(--shadow-*)`, o que permite trocar os três níveis no tema escuro.
+   Duas camadas por nível (spec 3). */
+@theme {
+  --shadow-xs: 0 1px 2px 0 rgb(27 25 80 / 0.05);
+  --shadow-sm: 0 1px 2px 0 rgb(27 25 80 / 0.06), 0 1px 1px 0 rgb(27 25 80 / 0.04);
+  --shadow-md: 0 2px 4px -1px rgb(27 25 80 / 0.08), 0 6px 16px -4px rgb(27 25 80 / 0.12);
+  --shadow-lg: 0 4px 8px -2px rgb(27 25 80 / 0.1), 0 16px 32px -8px rgb(27 25 80 / 0.18);
+  --shadow-xl: 0 8px 16px -4px rgb(27 25 80 / 0.12), 0 24px 48px -12px rgb(27 25 80 / 0.22);
 }
 
 :root {
-  --radius: 0.625rem;
-  /* Fundo levemente acinzentado para os cartões (brancos) se destacarem. */
-  --background: #f8f7fb;
-  --foreground: #08060d;
+  --radius: 0.75rem;
+
+  /* Camada 3: medidas de componente. */
+  --header-height: 3.5rem;
+  --focus-ring: 2px;
+  --dur-fast: 150ms;
+  --dur: 200ms;
+
+  --fonte-corpo:
+    'Source Sans 3 Variable', 'Source Sans 3', system-ui, 'Segoe UI', Roboto, sans-serif;
+  --fonte-titulos: 'Lexend Variable', 'Lexend', system-ui, 'Segoe UI', Roboto, sans-serif;
+
+  /* Índigo profundo (marca) sobre fundo levemente frio; cartão branco flutua. */
+  --background: #f4f5fb;
+  --foreground: #1c1b2e;
   --card: #ffffff;
-  --card-foreground: #08060d;
+  --card-foreground: #1c1b2e;
   --popover: #ffffff;
-  --popover-foreground: #08060d;
-  /* Roxo do projeto um tom mais escuro: texto branco sobre ele passa no
-     contraste AA (5,4:1; o #aa3bff anterior ficava em 4,4:1). */
-  --primary: #9333ea;
+  --popover-foreground: #1c1b2e;
+  --primary: #3f3a9e;
   --primary-foreground: #ffffff;
-  --secondary: #f4f3ec;
-  --secondary-foreground: #08060d;
-  --muted: #f4f3ec;
-  --muted-foreground: #6b6375;
-  --accent: #f4f3ec;
-  --accent-foreground: #08060d;
-  --destructive: #d4183d;
-  --border: #e5e4e7;
-  --input: #d6d4da;
-  --ring: #9333ea;
+  --primary-soft: #ecebfa;
+  --secondary: #eef0f7;
+  --secondary-foreground: #1c1b2e;
+  --muted: #eef0f7;
+  --muted-foreground: #5b586b;
+  --accent: #fbf1d9;
+  --accent-foreground: #6b4500;
+  --destructive: #b3261e;
+  --destructive-foreground: #ffffff;
+  --destructive-soft: #fdeceb;
+  --destructive-strong: #991b1b;
+  --success: #166534;
+  --success-foreground: #ffffff;
+  --success-soft: #e7f5ec;
+  --success-strong: #14532d;
+  --warning: #7a4100;
+  --warning-foreground: #ffffff;
+  --warning-soft: #fef3c7;
+  --warning-strong: #6b3a00;
+  --info: #1e4e9c;
+  --info-foreground: #ffffff;
+  --info-soft: #e6effb;
+  --info-strong: #1a4385;
+  --border: #dfe2ee;
+  --input: #8a8697;
+  --ring: #3f3a9e;
+
+  /* Barra lateral: gradiente vertical do índigo claro ao profundo. */
+  --sidebar: #2b2878;
+  --sidebar-to: #1b1950;
+  --sidebar-foreground: #e9e8fb;
+  --sidebar-muted: #aeabdc;
+  --sidebar-active: #3a3880;
+  --sidebar-indicator: #e8b84a;
+
+  /* Ouro: só detalhe (tile ativo, ponto, KPI), nunca botão primário. */
+  --accent-gold: #e8b84a;
+  --accent-gold-foreground: #26235f;
+
+  /* Tons dos grupos do menu e atalhos: fundo `-soft`, ícone `-strong`. */
+  --tone-sessoes-soft: #ecebfa;
+  --tone-sessoes-strong: #3f3a9e;
+  --tone-pessoas-soft: #e3f4f1;
+  --tone-pessoas-strong: #0f5f57;
+  --tone-admin-soft: #fef3c7;
+  --tone-admin-strong: #7a4100;
+  --tone-conta-soft: #eef1f5;
+  --tone-conta-strong: #475569;
+
+  /* Gráficos: contraste mínimo de 3:1 contra o cartão. */
+  --chart-1: #3f3a9e;
+  --chart-2: #a16207;
+  --chart-3: #0f766e;
+  --chart-4: #2563eb;
+  --chart-5: #7c3aed;
 }
 
 /* Tema claro é o padrão; o escuro vem da classe `.dark` no <html>, aplicada
    por lib/tema.ts (com script anti-flash em index.html). Uma única fonte. */
 .dark {
   color-scheme: dark;
-  --background: #16171d;
-  --foreground: #f3f4f6;
-  --card: #1c1d24;
-  --card-foreground: #f3f4f6;
-  --popover: #1f2028;
-  --popover-foreground: #f3f4f6;
-  --primary: #c084fc;
-  --primary-foreground: #16171d;
-  --secondary: #1f2028;
-  --secondary-foreground: #f3f4f6;
-  --muted: #1f2028;
-  --muted-foreground: #9ca3af;
-  --accent: #1f2028;
-  --accent-foreground: #f3f4f6;
-  --destructive: #ff6467;
-  --border: #2e303a;
-  --input: #2e303a;
-  --ring: #c084fc;
+  --background: #12111c;
+  --foreground: #ecebf5;
+  --card: #1b1a2a;
+  --card-foreground: #ecebf5;
+  --popover: #1b1a2a;
+  --popover-foreground: #ecebf5;
+  --primary: #a9a4f7;
+  --primary-foreground: #12111c;
+  --primary-soft: #2a2850;
+  --secondary: #23223a;
+  --secondary-foreground: #ecebf5;
+  --muted: #23223a;
+  --muted-foreground: #a8a5bc;
+  --accent: #3a2e10;
+  --accent-foreground: #e8b84a;
+  --destructive: #ff9c94;
+  --destructive-foreground: #12111c;
+  --destructive-soft: #3a1a1a;
+  --destructive-strong: #ffb4ad;
+  --success: #86d9a3;
+  --success-foreground: #12111c;
+  --success-soft: #12281c;
+  --success-strong: #a7e8bd;
+  --warning: #f2c25e;
+  --warning-foreground: #12111c;
+  --warning-soft: #33280c;
+  --warning-strong: #f7d488;
+  --info: #9ec1f5;
+  --info-foreground: #12111c;
+  --info-soft: #142540;
+  --info-strong: #b6d0f8;
+  --border: #2e2c45;
+  --input: #6f6c86;
+  --ring: #a9a4f7;
+  --sidebar: #17152f;
+  --sidebar-to: #0d0c1c;
+  --sidebar-foreground: #e9e8fb;
+  --sidebar-muted: #9d9ac8;
+  --sidebar-active: #2a2848;
+  --sidebar-indicator: #e8b84a;
+  --accent-gold: #e8b84a;
+  --accent-gold-foreground: #26235f;
+  --tone-sessoes-soft: #26244a;
+  --tone-sessoes-strong: #c3bffb;
+  --tone-pessoas-soft: #10302c;
+  --tone-pessoas-strong: #7fe0d4;
+  --tone-admin-soft: #33280c;
+  --tone-admin-strong: #f2c25e;
+  --tone-conta-soft: #232a35;
+  --tone-conta-strong: #c3cbd8;
+  --chart-1: #a9a4f7;
+  --chart-2: #e8b84a;
+  --chart-3: #5eead4;
+  --chart-4: #93c5fd;
+  --chart-5: #c4b5fd;
 }
 
-/* Preservação das telas ainda não migradas (o Preflight do Tailwind zera o estilo global). */
+/* No escuro a sombra quase desaparece: fica mais opaca e sempre acompanhada de
+   borda de 1 px nos cartões. O Tailwind injeta a cor da sombra no valor de
+   `--tw-shadow` (por isso `@theme` não basta aqui), então a troca por tema é
+   feita nas próprias utilidades. */
+@layer utilities {
+  .dark .shadow-xs {
+    --tw-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.4);
+  }
+
+  .dark .shadow-sm {
+    --tw-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.45), 0 1px 3px 0 rgb(0 0 0 / 0.4);
+  }
+
+  .dark .shadow-md {
+    --tw-shadow: 0 2px 4px -1px rgb(0 0 0 / 0.5), 0 6px 16px -4px rgb(0 0 0 / 0.45);
+  }
+
+  .dark .shadow-lg {
+    --tw-shadow: 0 4px 8px -2px rgb(0 0 0 / 0.55), 0 16px 32px -8px rgb(0 0 0 / 0.6);
+  }
+
+  .dark .shadow-xl {
+    --tw-shadow: 0 8px 16px -4px rgb(0 0 0 / 0.5), 0 24px 48px -12px rgb(0 0 0 / 0.65);
+  }
+
+  /* Barra de rolagem invisível em repouso (spec 3). É só rede de segurança da
+     navegação: o estado inicial precisa caber sem rolagem. */
+  .rolagem-discreta {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+    transition: scrollbar-color 300ms;
+  }
+
+  .rolagem-discreta:hover,
+  .rolagem-discreta:focus-within {
+    scrollbar-color: color-mix(in oklab, var(--sidebar-foreground) 30%, transparent) transparent;
+  }
+
+  .rolagem-discreta::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  .rolagem-discreta::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: transparent;
+    transition: background-color 300ms;
+  }
+
+  .rolagem-discreta:hover::-webkit-scrollbar-thumb,
+  .rolagem-discreta:focus-within::-webkit-scrollbar-thumb {
+    background: color-mix(in oklab, var(--sidebar-foreground) 30%, transparent);
+  }
+
+  .rolagem-discreta::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  /* Gradiente vertical da barra lateral (claro e escuro). */
+  .degrade-barra {
+    background-image: linear-gradient(to bottom, var(--sidebar), var(--sidebar-to));
+  }
+
+  /* Botão primário com gradiente vertical sutil (spec 5.9). */
+  .degrade-primario {
+    background-image: linear-gradient(
+      to bottom,
+      color-mix(in oklab, var(--primary) 88%, #ffffff),
+      var(--primary)
+    );
+  }
+
+  .dark .degrade-primario {
+    background-image: linear-gradient(
+      to bottom,
+      var(--primary),
+      color-mix(in oklab, var(--primary) 82%, #000000)
+    );
+  }
+
+  /* Entrada discreta: só nos KPIs do Início, no primeiro carregamento. */
+  .animar-entrada {
+    animation: entrada 200ms var(--ease-out) both;
+  }
+
+  /* Recolhimento dos grupos: `grid-template-rows 0fr -> 1fr` no invólucro. */
+  .transicao-grupo {
+    transition: grid-template-rows var(--dur) var(--ease-out);
+  }
+}
+
+@keyframes entrada {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 @layer base {
   :root {
     color-scheme: light;
@@ -84,6 +389,15 @@
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    /* O cabeçalho fixo não pode cobrir o destino de âncoras e do foco. */
+    scroll-padding-top: var(--header-height);
+    /* Já o rodapé fixo de ações (formulários com `RodapeAcoes sticky`) não pode
+       cobrir o campo focado ao rolar até ele (WCAG 2.4.11). */
+    scroll-padding-bottom: 5.5rem;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
   }
 
   * {
@@ -92,27 +406,70 @@
 
   body {
     margin: 0;
-    font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
-    font-size: 16px;
-    line-height: 145%;
-    letter-spacing: 0.18px;
+    font-family: var(--fonte-corpo);
+    font-size: 1rem;
+    line-height: 1.5;
     color: var(--foreground);
     background: var(--background);
   }
 
-  ::selection {
-    background: color-mix(in oklab, var(--primary) 25%, transparent);
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--fonte-titulos);
+    font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+    text-wrap: balance;
   }
 
-  /* Quem pediu menos movimento no sistema não recebe animações. */
-  @media (prefers-reduced-motion: reduce) {
-    *,
-    *::before,
-    *::after {
-      animation-duration: 0.01ms !important;
-      transition-duration: 0.01ms !important;
-      scroll-behavior: auto !important;
-    }
+  /* Números alinhados em tabelas (os contadores usam a utilidade
+     `tabular-nums` diretamente). */
+  table {
+    font-variant-numeric: tabular-nums;
+  }
+
+  button,
+  [role='button'],
+  summary,
+  select,
+  a[href] {
+    touch-action: manipulation;
+  }
+
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  [aria-disabled='true'] {
+    cursor: not-allowed;
+  }
+
+  /* Anel de foco único (largura e afastamento em `--focus-ring`). Fica na
+     camada base com especificidade zero para os componentes poderem ajustar
+     a cor em fundos próprios (ex.: menu lateral índigo). */
+  :where(
+      a[href],
+      area,
+      button,
+      input,
+      select,
+      textarea,
+      summary,
+      [tabindex]:not([tabindex='-1']),
+      [role='button']
+    ):focus-visible {
+    outline: var(--focus-ring) solid var(--ring);
+    outline-offset: var(--focus-ring);
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--primary) 25%, transparent);
   }
 
   code {
@@ -124,5 +481,26 @@
     border-radius: 4px;
     color: var(--foreground);
     background: var(--muted);
+  }
+
+  /* Quem pediu menos movimento no sistema não recebe animações. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-delay: 0ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      transition-delay: 0ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* Cabeçalho fixo mais alto a partir do desktop (56 px -> 64 px). */
+@media (min-width: 64rem) {
+  :root {
+    --header-height: 4rem;
   }
 }

@@ -7,9 +7,12 @@ const alertVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-card text-card-foreground",
+        default: "border-border bg-card text-card-foreground",
         destructive:
-          "bg-card text-destructive *:data-[slot=alert-description]:text-destructive/90 [&>svg]:text-current",
+          "border-destructive/40 bg-card text-destructive *:data-[slot=alert-description]:text-destructive [&>svg]:text-current",
+        success: "border-success/30 bg-success-soft text-success",
+        warning: "border-warning/30 bg-warning-soft text-warning",
+        info: "border-info/30 bg-info-soft text-info",
       },
     },
     defaultVariants: {
@@ -18,15 +21,28 @@ const alertVariants = cva(
   }
 )
 
+/** Variantes informativas são anunciadas como `status`; as demais, como `alert`. */
+const PAPEIS_POR_VARIANTE: Record<
+  NonNullable<VariantProps<typeof alertVariants>["variant"]>,
+  "alert" | "status"
+> = {
+  default: "alert",
+  destructive: "alert",
+  warning: "alert",
+  success: "status",
+  info: "status",
+}
+
 function Alert({
   className,
   variant,
+  role,
   ...props
 }: React.ComponentProps<"div"> & VariantProps<typeof alertVariants>) {
   return (
     <div
       data-slot="alert"
-      role="alert"
+      role={role ?? PAPEIS_POR_VARIANTE[variant ?? "default"]}
       className={cn(alertVariants({ variant }), className)}
       {...props}
     />
@@ -37,10 +53,7 @@ function AlertTitle({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="alert-title"
-      className={cn(
-        "col-start-2 line-clamp-1 min-h-4 font-medium tracking-tight",
-        className
-      )}
+      className={cn("col-start-2 min-h-4 font-semibold", className)}
       {...props}
     />
   )

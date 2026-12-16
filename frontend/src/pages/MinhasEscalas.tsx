@@ -1,9 +1,26 @@
 import { useEffect, useState } from 'react'
+import {
+  ArrowLeftRightIcon,
+  CalendarCheckIcon,
+  CalendarIcon,
+  CheckIcon,
+  HandIcon,
+  MegaphoneIcon,
+  SendIcon,
+  Undo2Icon,
+  XIcon,
+} from 'lucide-react'
 import { toast } from 'sonner'
 
 import { lerErro } from '../api/erro'
 import type { components } from '../api/schema'
 import { ConfirmarAcao } from '../components/ConfirmarAcao'
+import { EmptyState } from '../components/EmptyState'
+import { FormField } from '../components/FormField'
+import { IlustracaoEscalaVazia } from '../components/ilustracoes'
+import { PageHeader } from '../components/PageHeader'
+import { SectionCard } from '../components/SectionCard'
+import { StatusBadge } from '../components/StatusBadge'
 import {
   cancelarTroca,
   confirmarVaga,
@@ -17,9 +34,7 @@ import {
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { formatarData, formatarHora, hojeIso, rotuloSituacaoMembro, rotuloTipoVaga } from '@/lib/formatos'
 
 type MinhaEscala = components['schemas']['MinhaEscala']
@@ -139,94 +154,107 @@ export function MinhasEscalas() {
   }
 
   return (
-    <section className="mx-auto flex max-w-4xl flex-col gap-6">
+    <section className="mx-auto flex w-full max-w-4xl flex-col gap-6">
+      <PageHeader
+        preTitulo="Sessões e escalas"
+        descricao="Acompanhe suas vagas, confirme presença e peça troca quando precisar."
+      />
+
       {erro && <Alert variant="destructive" role="alert"><AlertDescription>{erro}</AlertDescription></Alert>}
       {vagas.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Vagas abertas</CardTitle>
-            <CardDescription>
+        <SectionCard
+          titulo="Vagas abertas"
+          icone={MegaphoneIcon}
+          descricao={
+            <>
               Escalas de outros times que precisam de gente. A coordenadora dona da escala escolhe quem entra;
               ela não vê os nomes de quem não foi escolhido.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ul className="flex flex-col gap-3">
-              {vagas.map((vaga) => {
-                const oferta = vaga.minha_oferta
-                return (
-                  <li key={vaga.id} className="flex flex-col gap-2 rounded-md border p-3">
-                    <div className="flex flex-wrap items-center gap-2 text-sm">
-                      <span className="font-medium">
-                        {formatarData(vaga.sessao?.inicio_previsto)} {formatarHora(vaga.sessao?.inicio_previsto)} – {formatarHora(vaga.sessao?.fim_previsto)}
-                      </span>
-                      <Badge variant="outline">{rotuloTipoVaga(vaga.tipo)}</Badge>
-                      {vaga.ebi_nome && <span className="text-muted-foreground">{vaga.ebi_nome}</span>}
-                      {vaga.dona_nome && <span className="text-muted-foreground">· {vaga.dona_nome}</span>}
+            </>
+          }
+        >
+          <ul className="flex flex-col gap-3">
+            {vagas.map((vaga) => {
+              const oferta = vaga.minha_oferta
+              return (
+                <li
+                  key={vaga.id}
+                  className="flex flex-col gap-2 rounded-xl border bg-card p-4 shadow-xs transition-[border-color,box-shadow] duration-150 hover:border-primary/20 hover:shadow-md motion-reduce:transition-none"
+                >
+                  <div className="flex flex-wrap items-center gap-2 text-sm">
+                    <span className="font-medium">
+                      {formatarData(vaga.sessao?.inicio_previsto)} {formatarHora(vaga.sessao?.inicio_previsto)} – {formatarHora(vaga.sessao?.fim_previsto)}
+                    </span>
+                    <Badge variant="outline">{rotuloTipoVaga(vaga.tipo)}</Badge>
+                    {vaga.ebi_nome && <span className="text-muted-foreground">{vaga.ebi_nome}</span>}
+                    {vaga.dona_nome && <span className="text-muted-foreground">· {vaga.dona_nome}</span>}
+                  </div>
+                  {vaga.observacao && <p className="text-sm">{vaga.observacao}</p>}
+                  {(vaga.conflitos ?? []).length > 0 && (
+                    <div className="text-xs text-muted-foreground">
+                      <p className="font-medium text-foreground">Conflito de horário:</p>
+                      {(vaga.conflitos ?? []).map((c) => (
+                        <p key={`${c.inicio}-${c.fim}`}>
+                          {formatarData(c.inicio)} {formatarHora(c.inicio)} – {formatarHora(c.fim)}
+                          {c.ebi_nome ? ` · ${c.ebi_nome}` : ''}
+                        </p>
+                      ))}
                     </div>
-                    {vaga.observacao && <p className="text-sm">{vaga.observacao}</p>}
-                    {(vaga.conflitos ?? []).length > 0 && (
-                      <div className="text-xs text-muted-foreground">
-                        <p className="font-medium text-foreground">Conflito de horário:</p>
-                        {(vaga.conflitos ?? []).map((c) => (
-                          <p key={`${c.inicio}-${c.fim}`}>
-                            {formatarData(c.inicio)} {formatarHora(c.inicio)} – {formatarHora(c.fim)}
-                            {c.ebi_nome ? ` · ${c.ebi_nome}` : ''}
-                          </p>
-                        ))}
-                      </div>
-                    )}
-                    {oferta ? (
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm text-muted-foreground">
-                          {oferta.status === 'aceita'
-                            ? 'Você foi escolhida.'
-                            : 'Você se ofereceu; aguardando a coordenação escolher.'}
-                        </span>
-                        {oferta.status === 'pendente' && oferta.id && (
-                          <Button type="button" variant="outline" size="sm" disabled={enviando} onClick={() => void retirarMinhaOferta(oferta.id!)}>
-                            Retirar oferta
-                          </Button>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Button type="button" size="sm" disabled={enviando} onClick={() => void oferecerSe(vaga.id!)}>
-                          Oferecer-se
+                  )}
+                  {oferta ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm text-muted-foreground">
+                        {oferta.status === 'aceita'
+                          ? 'Você foi escolhida.'
+                          : 'Você se ofereceu; aguardando a coordenação escolher.'}
+                      </span>
+                      {oferta.status === 'pendente' && oferta.id && (
+                        <Button type="button" variant="outline" size="sm" disabled={enviando} onClick={() => void retirarMinhaOferta(oferta.id!)}>
+                          <Undo2Icon aria-hidden="true" />
+                          Retirar oferta
                         </Button>
-                        {(vaga.ofertas_pendentes ?? 0) > 0 && (
-                          <span className="text-xs text-muted-foreground">
-                            {vaga.ofertas_pendentes} {(vaga.ofertas_pendentes ?? 0) === 1 ? 'pessoa já se ofereceu' : 'pessoas já se ofereceram'}
-                          </span>
-                        )}
-                      </div>
-                    )}
-                  </li>
-                )
-              })}
-            </ul>
-          </CardContent>
-        </Card>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button type="button" size="sm" disabled={enviando} onClick={() => void oferecerSe(vaga.id!)}>
+                        <HandIcon aria-hidden="true" />
+                        Oferecer-se
+                      </Button>
+                      {(vaga.ofertas_pendentes ?? 0) > 0 && (
+                        <span className="text-xs text-muted-foreground">
+                          {vaga.ofertas_pendentes} {(vaga.ofertas_pendentes ?? 0) === 1 ? 'pessoa já se ofereceu' : 'pessoas já se ofereceram'}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        </SectionCard>
       )}
-      <Card>
-        <CardHeader>
-          <CardTitle>Minhas escalas</CardTitle>
-          <CardDescription>Confirme sua presença, avise conflitos e peça troca.</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
+      <SectionCard
+        titulo="Minhas escalas"
+        descricao="Confirme sua presença e peça troca quando precisar."
+        icone={CalendarCheckIcon}
+      >
+        <div className="flex flex-col gap-4">
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="minhas-inicio">De</Label>
-              <Input id="minhas-inicio" type="date" value={inicio} max={fim || undefined} onChange={(e) => setInicio(e.target.value)} />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="minhas-fim">Até</Label>
-              <Input id="minhas-fim" type="date" value={fim} min={inicio || undefined} onChange={(e) => setFim(e.target.value)} />
-            </div>
+            <FormField rotulo="De" id="minhas-inicio" icone={CalendarIcon}>
+              <Input type="date" value={inicio} max={fim || undefined} onChange={(e) => setInicio(e.target.value)} />
+            </FormField>
+            <FormField rotulo="Até" id="minhas-fim" icone={CalendarIcon}>
+              <Input type="date" value={fim} min={inicio || undefined} onChange={(e) => setFim(e.target.value)} />
+            </FormField>
           </div>
 
           {!carregando && linhas.length === 0 && (
-            <p className="text-sm text-muted-foreground">Nenhuma escala no período.</p>
+            <EmptyState
+              compacto
+              ilustracao={<IlustracaoEscalaVazia />}
+              titulo="Nenhuma escala no período."
+              descricao="Ajuste as datas para ver outras escalas ou aguarde a publicação da coordenação."
+            />
           )}
 
           <ul className="flex flex-col gap-3">
@@ -234,16 +262,21 @@ export function MinhasEscalas() {
               const passada = (linha.inicio_previsto ?? '') < `${hoje}T00:00:00Z`
               const aprovada = linha.escala_status === 'aprovada'
               return (
-                <li key={linha.membro_id} className="flex flex-col gap-2 rounded-md border p-3">
+                <li
+                  key={linha.membro_id}
+                  className="flex flex-col gap-2 rounded-xl border bg-card p-4 shadow-xs transition-[border-color,box-shadow] duration-150 hover:border-primary/20 hover:shadow-md motion-reduce:transition-none"
+                >
                   <div className="flex flex-wrap items-center gap-2 text-sm">
                     <span className="font-medium">
                       {formatarData(linha.inicio_previsto)} {formatarHora(linha.inicio_previsto)} – {formatarHora(linha.fim_previsto)}
                     </span>
                     <Badge variant="outline">{linha.funcao === 'coordenadora' ? 'Coordenação' : 'Auxiliar'}</Badge>
-                    <Badge variant={aprovada ? 'secondary' : 'outline'}>
+                    <StatusBadge
+                      estado={aprovada ? 'aprovada' : linha.escala_status === 'cancelada' ? 'cancelada' : (linha.escala_status ?? 'prevista')}
+                    >
                       {aprovada ? 'Aprovada' : linha.escala_status === 'cancelada' ? 'Sessão cancelada' : 'Aguardando aprovação'}
-                    </Badge>
-                    <span className="text-muted-foreground">{rotuloSituacaoMembro(linha.status)}</span>
+                    </StatusBadge>
+                    <StatusBadge estado={linha.status ?? ''}>{rotuloSituacaoMembro(linha.status)}</StatusBadge>
                   </div>
 
                   {!passada && (linha.conflitos ?? []).length > 0 && (
@@ -265,30 +298,32 @@ export function MinhasEscalas() {
                     <div className="flex flex-wrap items-center gap-2">
                       {aprovada && linha.status === 'escalado' && linha.membro_id && (
                         <Button type="button" size="sm" disabled={enviando} onClick={() => void confirmar(linha.membro_id!)}>
+                          <CheckIcon aria-hidden="true" />
                           Confirmar
                         </Button>
                       )}
                       {aprovada && (linha.status === 'escalado' || linha.status === 'confirmado') && linha.membro_id && (
                         pedindoTroca === linha.membro_id ? (
                           <div className="flex flex-wrap items-end gap-2">
-                            <div className="flex flex-col gap-2">
-                              <Label htmlFor={`motivo-${linha.membro_id}`}>Motivo (opcional)</Label>
+                            <FormField rotulo="Motivo (opcional)" id={`motivo-${linha.membro_id}`}>
                               <Input
-                                id={`motivo-${linha.membro_id}`}
                                 value={motivo}
                                 maxLength={500}
                                 onChange={(e) => setMotivo(e.target.value)}
                               />
-                            </div>
+                            </FormField>
                             <Button type="button" size="sm" disabled={enviando} onClick={() => void solicitarTroca(linha.membro_id!)}>
+                              <SendIcon aria-hidden="true" />
                               Enviar pedido
                             </Button>
                             <Button type="button" variant="outline" size="sm" disabled={enviando} onClick={() => setPedindoTroca(null)}>
+                              <XIcon aria-hidden="true" />
                               Voltar
                             </Button>
                           </div>
                         ) : (
                           <Button type="button" variant="outline" size="sm" disabled={enviando} onClick={() => setPedindoTroca(linha.membro_id!)}>
+                            <ArrowLeftRightIcon aria-hidden="true" />
                             Pedir troca
                           </Button>
                         )
@@ -304,7 +339,10 @@ export function MinhasEscalas() {
                           rotuloConfirmar="Desistir da troca"
                           onConfirmar={() => desistir(linha.troca_id!)}
                         >
-                          <Button type="button" variant="outline" size="sm" disabled={enviando}>Desistir da troca</Button>
+                          <Button type="button" variant="outline" size="sm" disabled={enviando}>
+                            <XIcon aria-hidden="true" />
+                            Desistir da troca
+                          </Button>
                         </ConfirmarAcao>
                       )}
                     </div>
@@ -313,8 +351,8 @@ export function MinhasEscalas() {
               )
             })}
           </ul>
-        </CardContent>
-      </Card>
+        </div>
+      </SectionCard>
     </section>
   )
 }

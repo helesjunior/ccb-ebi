@@ -1,20 +1,15 @@
 import { useState, type FormEvent } from 'react'
+import { KeyRoundIcon, LockIcon } from 'lucide-react'
 
 import { api } from '@/api/client'
 import { lerErro } from '@/api/erro'
 import { cabecalhos } from '@/api/sessao'
+import { CampoSenha } from '@/components/CampoSenha'
+import { FormField } from '@/components/FormField'
+import { RodapeAcoes } from '@/components/RodapeAcoes'
+import { SectionCard } from '@/components/SectionCard'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { toast } from 'sonner'
 
 /**
@@ -71,69 +66,61 @@ export function SenhaForm() {
   }
 
   return (
-    <Card>
-      <form onSubmit={submeter} noValidate>
-        <CardHeader>
-          <CardTitle>Senha</CardTitle>
-          <CardDescription>
-            Mínimo de 12 caracteres. As outras sessões serão encerradas.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="senha-atual">Senha atual</Label>
-            <Input
-              id="senha-atual"
-              type="password"
-              value={senhaAtual}
-              onChange={(e) => setSenhaAtual(e.target.value)}
-              autoComplete="current-password"
-              aria-invalid={erroAtual ? true : undefined}
-              aria-describedby={erroAtual ? 'senha-atual-erro' : undefined}
-              required
-            />
-            {erroAtual && (
-              <p id="senha-atual-erro" role="alert" className="text-sm text-destructive">
-                {erroAtual}
-              </p>
-            )}
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="senha-nova">Nova senha</Label>
-            <Input
-              id="senha-nova"
-              type="password"
-              value={nova}
-              onChange={(e) => setNova(e.target.value)}
-              autoComplete="new-password"
-              minLength={12}
-              required
-            />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="senha-confirmacao">Confirmar nova senha</Label>
-            <Input
-              id="senha-confirmacao"
-              type="password"
-              value={confirmacao}
-              onChange={(e) => setConfirmacao(e.target.value)}
-              autoComplete="new-password"
-              minLength={12}
-              required
-            />
-          </div>
-          {erroGeral && (
-            <Alert variant="destructive">
-              <AlertDescription>{erroGeral}</AlertDescription>
-            </Alert>
-          )}
-        </CardContent>
-        <CardFooter>
+    <SectionCard
+      titulo="Senha"
+      descricao="Mínimo de 12 caracteres. As outras sessões serão encerradas."
+      icone={KeyRoundIcon}
+      tom="conta"
+    >
+      <form onSubmit={submeter} noValidate className="flex flex-col gap-4">
+        <FormField
+          rotulo="Senha atual"
+          id="senha-atual"
+          obrigatorio
+          icone={KeyRoundIcon}
+          erro={erroAtual}
+        >
+          <CampoSenha
+            valor={senhaAtual}
+            onValor={setSenhaAtual}
+            autoComplete="current-password"
+            required
+          />
+        </FormField>
+        <FormField rotulo="Nova senha" id="senha-nova" obrigatorio icone={LockIcon}>
+          <CampoSenha
+            valor={nova}
+            onValor={setNova}
+            autoComplete="new-password"
+            minLength={12}
+            required
+          />
+        </FormField>
+        <FormField
+          rotulo="Confirmar nova senha"
+          id="senha-confirmacao"
+          obrigatorio
+          icone={LockIcon}
+        >
+          <CampoSenha
+            valor={confirmacao}
+            onValor={setConfirmacao}
+            autoComplete="new-password"
+            minLength={12}
+            required
+          />
+        </FormField>
+        {erroGeral && (
+          <Alert variant="destructive" role="alert">
+            <AlertDescription>{erroGeral}</AlertDescription>
+          </Alert>
+        )}
+        <RodapeAcoes carregando={enviando}>
           <Button type="submit" disabled={enviando}>
-            Alterar senha
+            {enviando ? 'Alterando…' : 'Alterar senha'}
           </Button>
-        </CardFooter>
+        </RodapeAcoes>
       </form>
-    </Card>
+    </SectionCard>
   )
 }

@@ -1,10 +1,13 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { KeyRoundIcon, ShieldCheckIcon } from 'lucide-react'
 
 import { api } from '../api/client'
 import { lerErro } from '../api/erro'
 import type { components } from '../api/schema'
 import type { Usuario } from '../api/sessao'
+import { CampoSenha } from '@/components/CampoSenha'
+import { FormField } from '@/components/FormField'
+import { MolduraLogin } from '@/components/MolduraLogin'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
@@ -13,10 +16,8 @@ import {
   CardDescription,
   CardFooter,
   CardHeader,
-  CardTitle,
 } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 
 /** Resposta 200 do login: desafio de MFA (sem sessão plena). */
 type LoginDesafio = components['schemas']['LoginResponse']
@@ -25,13 +26,9 @@ interface LoginProps {
   onEntrar: (token: string, usuario: Usuario) => void
 }
 
-/** Moldura centrada reusada pelos três estados do login. */
-function MolduraLogin({ children }: { children: React.ReactNode }) {
-  return (
-    <main className="flex min-h-svh items-center justify-center bg-background p-4 text-foreground">
-      <div className="w-full max-w-sm">{children}</div>
-    </main>
-  )
+/** Título da tela; cada estado do login renderiza o seu (um `h1` por página). */
+function Titulo({ children }: { children: ReactNode }) {
+  return <h1 className="text-xl font-semibold text-balance">{children}</h1>
 }
 
 /** Faixa de erro acessível (anunciada por leitores de tela). */
@@ -172,10 +169,12 @@ export function Login({ onEntrar }: LoginProps) {
         <MolduraLogin>
           <Card>
             <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <ShieldCheckIcon className="size-5" aria-hidden="true" />
-                Configurar verificação em duas etapas
-              </CardTitle>
+              <Titulo>
+                <span className="flex items-center gap-2">
+                  <ShieldCheckIcon className="size-5 shrink-0" aria-hidden="true" />
+                  Configurar verificação em duas etapas
+                </span>
+              </Titulo>
               <CardDescription>
                 Sua conta exige um segundo fator. Configure um aplicativo autenticador
                 (Google Authenticator, Authy, 1Password…) para continuar.
@@ -185,7 +184,12 @@ export function Login({ onEntrar }: LoginProps) {
               <ErroAlert mensagem={erro} />
             </CardContent>
             <CardFooter>
-              <Button type="button" onClick={iniciarInscricao} disabled={enviando} className="w-full">
+              <Button
+                type="button"
+                onClick={iniciarInscricao}
+                carregando={enviando}
+                className="w-full"
+              >
                 {enviando ? 'Gerando…' : 'Gerar chave'}
               </Button>
             </CardFooter>
@@ -199,33 +203,31 @@ export function Login({ onEntrar }: LoginProps) {
         <MolduraLogin>
           <Card>
             <CardHeader>
-              <CardTitle>Configurar verificação em duas etapas</CardTitle>
+              <Titulo>Configurar verificação em duas etapas</Titulo>
               <CardDescription>
                 Adicione a chave abaixo ao seu aplicativo autenticador.
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
               <div className="flex flex-col gap-1">
-                <Label>Chave</Label>
+                <span className="text-sm font-medium">Chave</span>
                 <code className="break-all rounded-md bg-muted px-3 py-2 text-sm">{segredo}</code>
               </div>
               {uri && (
                 <p className="break-all text-xs text-muted-foreground">Ou use o link otpauth: {uri}</p>
               )}
-              <form onSubmit={confirmarInscricao} noValidate className="flex flex-col gap-3">
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="codigoInscricao">Código gerado pelo aplicativo</Label>
+              <form onSubmit={confirmarInscricao} noValidate className="flex flex-col gap-4">
+                <FormField rotulo="Código gerado pelo aplicativo" id="codigoInscricao">
                   <Input
-                    id="codigoInscricao"
                     inputMode="numeric"
                     autoComplete="one-time-code"
                     value={codigo}
                     onChange={(e) => setCodigo(e.target.value)}
                     required
                   />
-                </div>
+                </FormField>
                 <ErroAlert mensagem={erro} />
-                <Button type="submit" disabled={enviando} className="w-full">
+                <Button type="submit" carregando={enviando} className="w-full">
                   {enviando ? 'Confirmando…' : 'Confirmar e entrar'}
                 </Button>
               </form>
@@ -239,20 +241,20 @@ export function Login({ onEntrar }: LoginProps) {
       <MolduraLogin>
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <KeyRoundIcon className="size-5" aria-hidden="true" />
-              Confirmar acesso
-            </CardTitle>
+            <Titulo>
+              <span className="flex items-center gap-2">
+                <KeyRoundIcon className="size-5 shrink-0" aria-hidden="true" />
+                Confirmar acesso
+              </span>
+            </Titulo>
             <CardDescription>
               Informe o código do seu aplicativo autenticador ou um código de recuperação.
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={enviarCodigo} noValidate className="flex flex-col gap-3">
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="codigo">Código</Label>
+            <form onSubmit={enviarCodigo} noValidate className="flex flex-col gap-4">
+              <FormField rotulo="Código" id="codigo">
                 <Input
-                  id="codigo"
                   inputMode="numeric"
                   autoComplete="one-time-code"
                   autoFocus
@@ -260,9 +262,9 @@ export function Login({ onEntrar }: LoginProps) {
                   onChange={(e) => setCodigo(e.target.value)}
                   required
                 />
-              </div>
+              </FormField>
               <ErroAlert mensagem={erro} />
-              <Button type="submit" disabled={enviando} className="w-full">
+              <Button type="submit" carregando={enviando} className="w-full">
                 {enviando ? 'Validando…' : 'Validar'}
               </Button>
             </form>
@@ -276,15 +278,13 @@ export function Login({ onEntrar }: LoginProps) {
     <MolduraLogin>
       <Card>
         <CardHeader>
-          <CardTitle>Entrar</CardTitle>
+          <Titulo>Entrar</Titulo>
           <CardDescription>Acesse a plataforma EBI.</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={enviarCredenciais} noValidate className="flex flex-col gap-4">
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="email">E-mail</Label>
+            <FormField rotulo="E-mail" id="email">
               <Input
-                id="email"
                 type="email"
                 autoComplete="username"
                 autoFocus
@@ -292,20 +292,17 @@ export function Login({ onEntrar }: LoginProps) {
                 onChange={(e) => setEmail(e.target.value)}
                 required
               />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="senha">Senha</Label>
-              <Input
-                id="senha"
-                type="password"
+            </FormField>
+            <FormField rotulo="Senha" id="senha">
+              <CampoSenha
+                valor={senha}
+                onValor={setSenha}
                 autoComplete="current-password"
-                value={senha}
-                onChange={(e) => setSenha(e.target.value)}
                 required
               />
-            </div>
+            </FormField>
             <ErroAlert mensagem={erro} />
-            <Button type="submit" disabled={enviando} className="w-full">
+            <Button type="submit" carregando={enviando} className="w-full">
               {enviando ? 'Entrando…' : 'Entrar'}
             </Button>
           </form>

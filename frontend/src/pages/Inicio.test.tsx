@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { axe } from 'jest-axe'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const getJson = vi.fn()
@@ -153,6 +154,33 @@ describe('cartão de pendências de escalas no Início', () => {
     expect(await screen.findByText('Nada pendente nas escalas')).toBeInTheDocument()
   })
 
+  it('F9 sem pendências mostra o estado vazio "tudo em dia"', async () => {
+    responder()
+    renderizar('coordenadora')
+    expect(await screen.findByText('Tudo em dia')).toBeInTheDocument()
+    expect(screen.getByText('Nada espera por você nas escalas deste contexto.')).toBeInTheDocument()
+    expect(screen.getByText('Nada pendente nas escalas')).toBeInTheDocument()
+  })
+
+  it('F9 enquanto carrega mostra esqueleto com a forma do conteúdo', async () => {
+    let liberar: (() => void) | undefined
+    const pendente = new Promise((resolver) => {
+      liberar = () => resolver(respostaPendencias())
+    })
+    getJson.mockImplementation((rota: string) => {
+      if (rota === '/ebis/{id}/age-alerts') return Promise.resolve(respostaAlertas([]))
+      return pendente
+    })
+    renderizar('coordenadora')
+
+    // Esqueletos com a forma do conteúdo: os KPIs e a lista de próximos passos.
+    expect((await screen.findAllByRole('status')).length).toBeGreaterThanOrEqual(2)
+    expect(screen.getByText('Próximos passos')).toBeInTheDocument()
+
+    liberar?.()
+    expect(await screen.findByTestId('pendencias-escala')).toBeInTheDocument()
+  })
+
   it('F10 falha na chamada não bloqueia o Início', async () => {
     responder({ pendencias: { error: { status: 500, detail: 'erro' } } })
     renderizar('coordenadora')
@@ -160,6 +188,20 @@ describe('cartão de pendências de escalas no Início', () => {
     expect(await screen.findByText('Ninguém faz 12 anos nos próximos 30 dias.')).toBeInTheDocument()
     expect(screen.getByText('Acesso rápido')).toBeInTheDocument()
     expect(screen.queryByTestId('pendencias-escala')).not.toBeInTheDocument()
+  })
+
+  it('não tem violações de acessibilidade no Início (passo 7.4)', async () => {
+    responder({ pendencias: respostaPendencias({ escalas_a_aprovar: 1, vagas_abertas_para_mim: 2 }) })
+    const { container } = render(
+      <Inicio
+        usuario={usuario}
+        escopo={{ papel: 'coordenadora', tipo_escopo: 'ebi', escopo_id: 'E1' }}
+        onSelecionarTela={vi.fn()}
+      />,
+    )
+
+    await screen.findByText('Acesso rápido')
+    expect(await axe(container)).toHaveNoViolations()
   })
 
   it('F11 formato inesperado não lança e esconde o cartão', async () => {

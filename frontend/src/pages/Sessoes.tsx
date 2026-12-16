@@ -1,4 +1,14 @@
-import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import {
+  CalendarDaysIcon,
+  CalendarIcon,
+  CalendarRangeIcon,
+  CheckIcon,
+  ClipboardCheckIcon,
+  PencilIcon,
+  PlayIcon,
+  XIcon,
+} from 'lucide-react'
 import { toast } from 'sonner'
 
 import { api } from '../api/client'
@@ -6,10 +16,15 @@ import { lerErro } from '../api/erro'
 import { cabecalhos } from '../api/sessao'
 import type { components } from '../api/schema'
 import { PainelAgenda } from '../components/agenda/PainelAgenda'
-import { EstadoTabela } from '../components/EstadoTabela'
+import { EmptyState } from '@/components/EmptyState'
+import { FormField } from '@/components/FormField'
+import { IlustracaoEscalaVazia } from '@/components/ilustracoes'
+import { PageHeader } from '@/components/PageHeader'
+import { SectionCard } from '@/components/SectionCard'
+import { StatusBadge } from '@/components/StatusBadge'
+import { TabelaResponsiva, type ColunaTabela } from '@/components/TabelaResponsiva'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
@@ -18,9 +33,6 @@ import { Label } from '@/components/ui/label'
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from '@/components/ui/table'
 import { formatarData, formatarHora, hojeIso, rotuloStatus } from '@/lib/formatos'
 
 type Sessao = components['schemas']['Sessao']
@@ -213,16 +225,88 @@ export function Sessoes({ onAbrirPresenca, papeis }: {
     grupos.set(dia, grupo)
   }
 
+  const colunas: ColunaTabela<Sessao>[] = [
+    {
+      chave: 'horario',
+      rotulo: 'Horário',
+      principal: true,
+      conteudo: (sessao) => (
+        <span className="font-medium">
+          {formatarHora(sessao.inicio_previsto, sessao.timezone)} – {formatarHora(sessao.fim_previsto, sessao.timezone)}
+        </span>
+      ),
+    },
+    { chave: 'tema', rotulo: 'Tema', conteudo: (sessao) => sessao.tema || '—' },
+    {
+      chave: 'situacao',
+      rotulo: 'Situação',
+      conteudo: (sessao) => (
+        <div className="flex flex-col items-start gap-1">
+          <StatusBadge estado={sessao.status ?? ''}>{rotuloStatus(sessao.status)}</StatusBadge>
+          {sessao.status === 'cancelada' && sessao.motivo_cancelamento ? (
+            <p className="text-xs text-muted-foreground">{sessao.motivo_cancelamento}</p>
+          ) : null}
+        </div>
+      ),
+    },
+    { chave: 'presentes', rotulo: 'Presentes', conteudo: (sessao) => sessao.presentes ?? 0 },
+    {
+      chave: 'acoes',
+      rotulo: 'Ações',
+      acao: true,
+      conteudo: (sessao) => (
+        <>
+          {sessao.id && (sessao.status === 'aberta' || sessao.status === 'encerrada') && (
+            <Button type="button" variant="outline" size="sm" onClick={() => onAbrirPresenca(sessao.id!)} disabled={enviando}>
+              <ClipboardCheckIcon aria-hidden="true" />
+              Presença
+            </Button>
+          )}
+          {podeGerenciar && sessao.id && sessao.status === 'prevista' && <>
+            <Button type="button" size="sm" onClick={() => void salvar('abrir', sessao)} disabled={enviando}>
+              <PlayIcon aria-hidden="true" />
+              Abrir
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => abrirDialogo('cancelar', sessao)} disabled={enviando}>
+              <XIcon aria-hidden="true" />
+              Cancelar
+            </Button>
+          </>}
+          {podeGerenciar && sessao.id && sessao.status === 'aberta' && (
+            <Button type="button" variant="outline" size="sm" onClick={() => abrirDialogo('encerrar', sessao)} disabled={enviando}>
+              <CheckIcon aria-hidden="true" />
+              Encerrar
+            </Button>
+          )}
+          {podeGerenciar && sessao.id && sessao.status === 'encerrada' && (
+            <Button type="button" variant="outline" size="sm" onClick={() => abrirDialogo('corrigir', sessao)} disabled={enviando}>
+              <PencilIcon aria-hidden="true" />
+              Corrigir
+            </Button>
+          )}
+        </>
+      ),
+    },
+  ]
+
   return (
-    <section className="mx-auto flex max-w-5xl flex-col gap-6">
+    <section className="mx-auto flex w-full max-w-5xl flex-col gap-6">
+      <PageHeader
+        preTitulo="Sessões e escalas"
+        descricao="Consulte as sessões do período, abra a presença e mantenha o calendário do EBI."
+      />
+
       {erro && !dialogo && (
         <Alert variant="destructive" role="alert"><AlertDescription>{erro}</AlertDescription></Alert>
       )}
-      <Card>
-        <CardHeader><CardTitle>Sessões</CardTitle></CardHeader>
-        <CardContent className="flex flex-col gap-4">
+      <SectionCard
+        titulo="Período"
+        descricao="Escolha o EBI e o intervalo de datas para ver as sessões."
+        icone={CalendarRangeIcon}
+      >
+        <div className="flex flex-col gap-4">
           <div className="grid gap-4 sm:grid-cols-3">
-            <div className="flex flex-col gap-2">
+            <div className="flex min-w-0 flex-col gap-2">
               <Label htmlFor="sessoes-ebi">EBI</Label>
               <Select value={ebiId} onValueChange={setEbiId} disabled={enviando || Boolean(dialogo) || ebis.length === 0}>
                 <SelectTrigger id="sessoes-ebi" className="w-full"><SelectValue placeholder="Selecione um EBI" /></SelectTrigger>
@@ -233,61 +317,46 @@ export function Sessoes({ onAbrirPresenca, papeis }: {
                 </SelectContent>
               </Select>
             </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="sessoes-de">De</Label>
-              <Input id="sessoes-de" type="date" value={de} max={ate || undefined} disabled={enviando || Boolean(dialogo)} onChange={(e) => setDe(e.target.value)} required />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="sessoes-ate">Até</Label>
-              <Input id="sessoes-ate" type="date" value={ate} min={de || undefined} disabled={enviando || Boolean(dialogo)} onChange={(e) => setAte(e.target.value)} required />
-            </div>
+            <FormField rotulo="De" id="sessoes-de" icone={CalendarIcon} className="min-w-0">
+              <Input type="date" value={de} max={ate || undefined} disabled={enviando || Boolean(dialogo)} onChange={(e) => setDe(e.target.value)} required />
+            </FormField>
+            <FormField rotulo="Até" id="sessoes-ate" icone={CalendarIcon} className="min-w-0">
+              <Input type="date" value={ate} min={de || undefined} disabled={enviando || Boolean(dialogo)} onChange={(e) => setAte(e.target.value)} required />
+            </FormField>
           </div>
           {podeGerenciar && ebiId && periodoValido && !carregando && sessoes.length === 0 && (
             <Button type="button" className="self-start" onClick={() => void gerar()} disabled={enviando}>
               {enviando ? 'Gerando…' : 'Gerar próximas semanas'}
             </Button>
           )}
-          <Table>
-            <TableHeader><TableRow>
-              <TableHead>Horário</TableHead><TableHead>Tema</TableHead><TableHead>Situação</TableHead><TableHead>Presentes</TableHead><TableHead>Ações</TableHead>
-            </TableRow></TableHeader>
-            <TableBody>
-              <EstadoTabela colunas={5} carregando={carregando} vazio={sessoes.length === 0} mensagemVazio={ebiId ? 'Nenhuma sessão neste período.' : 'Nenhum EBI disponível.'} />
-              {!carregando && [...grupos].map(([dia, sessoesDoDia]) => (
-                <Fragment key={dia}>
-                  <TableRow className="bg-muted/50"><TableCell colSpan={5} className="font-semibold">{dia}</TableCell></TableRow>
-                  {sessoesDoDia.map((sessao) => (
-                    <TableRow key={sessao.id}>
-                      <TableCell>{formatarHora(sessao.inicio_previsto, sessao.timezone)} – {formatarHora(sessao.fim_previsto, sessao.timezone)}</TableCell>
-                      <TableCell className="whitespace-normal">{sessao.tema || '—'}</TableCell>
-                      <TableCell className="whitespace-normal">
-                        {rotuloStatus(sessao.status)}
-                        {sessao.status === 'cancelada' && <p className="text-xs text-muted-foreground">{sessao.motivo_cancelamento}</p>}
-                      </TableCell>
-                      <TableCell>{sessao.presentes ?? 0}</TableCell>
-                      <TableCell><div className="flex flex-wrap gap-2">
-                        {sessao.id && (sessao.status === 'aberta' || sessao.status === 'encerrada') && (
-                          <Button type="button" variant="outline" size="sm" onClick={() => onAbrirPresenca(sessao.id!)} disabled={enviando}>Presença</Button>
-                        )}
-                        {podeGerenciar && sessao.id && sessao.status === 'prevista' && <>
-                          <Button type="button" size="sm" onClick={() => void salvar('abrir', sessao)} disabled={enviando}>Abrir</Button>
-                          <Button type="button" variant="outline" size="sm" onClick={() => abrirDialogo('cancelar', sessao)} disabled={enviando}>Cancelar</Button>
-                        </>}
-                        {podeGerenciar && sessao.id && sessao.status === 'aberta' && (
-                          <Button type="button" variant="outline" size="sm" onClick={() => abrirDialogo('encerrar', sessao)} disabled={enviando}>Encerrar</Button>
-                        )}
-                        {podeGerenciar && sessao.id && sessao.status === 'encerrada' && (
-                          <Button type="button" variant="outline" size="sm" onClick={() => abrirDialogo('corrigir', sessao)} disabled={enviando}>Corrigir</Button>
-                        )}
-                      </div></TableCell>
-                    </TableRow>
-                  ))}
-                </Fragment>
-              ))}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+        </div>
+      </SectionCard>
+
+      <SectionCard
+        titulo="Sessões"
+        descricao="Cada dia aparece com as sessões previstas, abertas ou encerradas."
+        icone={CalendarDaysIcon}
+        acoes={!carregando && sessoes.length > 0 ? <span className="text-sm text-muted-foreground">{sessoes.length}</span> : null}
+      >
+        {carregando ? (
+          <TabelaResponsiva colunas={colunas} itens={[]} carregando mensagemVazio="Nenhuma sessão neste período." />
+        ) : sessoes.length === 0 ? (
+          <EmptyState
+            ilustracao={<IlustracaoEscalaVazia />}
+            titulo={ebiId ? 'Nenhuma sessão neste período.' : 'Nenhum EBI disponível.'}
+            descricao={podeGerenciar && ebiId ? 'Use "Gerar próximas semanas" para criar as sessões da agenda.' : undefined}
+          />
+        ) : (
+          <div className="flex flex-col gap-6">
+            {[...grupos].map(([dia, sessoesDoDia]) => (
+              <div key={dia} className="flex flex-col gap-3">
+                <h3 className="text-sm font-semibold text-muted-foreground">{dia}</h3>
+                <TabelaResponsiva colunas={colunas} itens={sessoesDoDia} mensagemVazio="Nenhuma sessão neste dia." />
+              </div>
+            ))}
+          </div>
+        )}
+      </SectionCard>
       {podeGerenciar && ebiId && <PainelAgenda key={ebiId} ebiId={ebiId} podeGerenciar={podeGerenciar} onAgendaAlterada={carregar} />}
       <Dialog open={Boolean(dialogo)} onOpenChange={(aberto) => { if (!aberto && !enviando) setDialogo(null) }}>
         <DialogContent showCloseButton={!enviando}>
@@ -300,25 +369,38 @@ export function Sessoes({ onAbrirPresenca, papeis }: {
           {erro && <Alert variant="destructive" role="alert"><AlertDescription>{erro}</AlertDescription></Alert>}
           <form onSubmit={enviarDialogo} className="flex flex-col gap-4">
             {dialogo?.acao === 'corrigir' && <>
-              <div className="flex flex-col gap-2"><Label htmlFor="sessao-tema">Tema</Label><Input id="sessao-tema" value={tema} onChange={(e) => setTema(e.target.value)} disabled={enviando} /></div>
-              <div className="flex flex-col gap-2"><Label htmlFor="sessao-passagem">Passagem bíblica</Label><Input id="sessao-passagem" value={passagem} onChange={(e) => setPassagem(e.target.value)} disabled={enviando} /></div>
-              <div className="flex flex-col gap-2"><Label htmlFor="sessao-auxiliares">Auxiliares escalados</Label>
-                {equipeDaEscala === true ? (
-                  <p className="text-xs text-muted-foreground">Definida pela escala aprovada.</p>
-                ) : (
-                  <Input id="sessao-auxiliares" type="number" min="0" step="1" value={auxiliares} onChange={(e) => setAuxiliares(e.target.value)} disabled={enviando} />
-                )}
-              </div>
+              <FormField rotulo="Tema" id="sessao-tema"><Input value={tema} onChange={(e) => setTema(e.target.value)} disabled={enviando} /></FormField>
+              <FormField rotulo="Passagem bíblica" id="sessao-passagem"><Input value={passagem} onChange={(e) => setPassagem(e.target.value)} disabled={enviando} /></FormField>
+              {equipeDaEscala === true ? (
+                <div className="flex flex-col gap-2">
+                  <p className="text-sm font-medium">Auxiliares escalados</p>
+                  <p className="text-sm text-muted-foreground">Definida pela escala aprovada.</p>
+                </div>
+              ) : (
+                <FormField rotulo="Auxiliares escalados" id="sessao-auxiliares">
+                  <Input type="number" min="0" step="1" value={auxiliares} onChange={(e) => setAuxiliares(e.target.value)} disabled={enviando} />
+                </FormField>
+              )}
             </>}
             {dialogo && dialogo.acao !== 'encerrar' && (
-              <div className="flex flex-col gap-2"><Label htmlFor="sessao-motivo">Motivo (3 a 255 caracteres)</Label><Input id="sessao-motivo" value={motivo} onChange={(e) => setMotivo(e.target.value)} minLength={3} maxLength={255} required disabled={enviando} /></div>
+              <FormField rotulo="Motivo (3 a 255 caracteres)" id="sessao-motivo">
+                <Input value={motivo} onChange={(e) => setMotivo(e.target.value)} minLength={3} maxLength={255} required disabled={enviando} />
+              </FormField>
             )}
             <DialogFooter>
               <Button type="button" variant="outline" disabled={enviando} onClick={() => setDialogo(null)}>Voltar</Button>
               {dialogo?.acao === 'encerrar' ? <>
                 <Button type="button" variant="outline" disabled={enviando} onClick={() => void salvar('encerrar', dialogo.sessao, false)}>Não realizada</Button>
                 <Button type="button" disabled={enviando} onClick={() => void salvar('encerrar', dialogo.sessao, true)}>Realizada</Button>
-              </> : <Button type="submit" disabled={enviando || !motivoValido}>{enviando ? 'Salvando…' : 'Confirmar'}</Button>}
+              </> : (
+                <Button
+                  type="submit"
+                  variant={dialogo?.acao === 'cancelar' ? 'destructive' : 'default'}
+                  disabled={enviando || !motivoValido}
+                >
+                  {enviando ? 'Salvando…' : 'Confirmar'}
+                </Button>
+              )}
             </DialogFooter>
           </form>
         </DialogContent>
