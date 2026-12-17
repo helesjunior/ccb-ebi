@@ -233,7 +233,7 @@ describe('tela de escalas', () => {
   it('Aprovar so aparece para a chefe', async () => {
     responderResumo('aguardando_aprovacao')
     post.mockResolvedValue({ ok: true })
-    render(<Escalas contexto={contexto} papeis={['coordenadora_chefe']} />)
+    render(<Escalas contexto={contexto} papeis={['coordenadora_chefe']} usuario={usuario} />)
     expect(await screen.findByText('Aguardando aprovação')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /detalhe/i }))
     await screen.findByText('Ana')
@@ -244,7 +244,7 @@ describe('tela de escalas', () => {
     // Reproduz o relato: "entrei em Escalas e nao aparecem botoes" — a
     // coordenadora tem escala.gerenciar e precisa conseguir montar a escala.
     responderResumo('sem_escala')
-    render(<Escalas contexto={contexto} papeis={['coordenadora']} />)
+    render(<Escalas contexto={contexto} papeis={['coordenadora']} usuario={usuario} />)
     fireEvent.click(await screen.findByRole('button', { name: /montar/i }))
     expect(await screen.findByRole('button', { name: /criar escala/i })).toBeInTheDocument()
   })
