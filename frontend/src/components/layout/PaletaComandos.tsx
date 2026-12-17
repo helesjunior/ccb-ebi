@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { LogOutIcon, MonitorIcon, MoonIcon, SunIcon, type LucideIcon } from 'lucide-react'
 
 import {
@@ -33,8 +33,17 @@ interface PaletaComandosProps {
   aberta: boolean
   onAbertaChange: (aberta: boolean) => void
   papeis: string[]
+  /** Tela atual, para distinguir navegação real de escolher a tela já ativa. */
+  telaAtual: IdTela
   onSelecionarTela: (tela: IdTela) => void
   onSair: () => void
+  /**
+   * Recebe o foco quando a paleta fecha sem navegação e sem origem válida (por
+   * exemplo, aberta por Ctrl+K com a página recém-carregada, `activeElement` no
+   * `body`). A casca passa o título da tela (`h1`), que também é o destino do
+   * foco ao trocar de tela.
+   */
+  focoReserva?: RefObject<HTMLElement | null>
 }
 
 /**
@@ -50,8 +59,10 @@ export function PaletaComandos({
   aberta,
   onAbertaChange,
   papeis,
+  telaAtual,
   onSelecionarTela,
   onSair,
+  focoReserva,
 }: PaletaComandosProps) {
   // A paleta abre por atalho e não tem `DialogTrigger`: guardamos o elemento que
   // tinha o foco para devolvê-lo no `Esc`/fechamento (o Radix só devolve sozinho
@@ -59,11 +70,18 @@ export function PaletaComandos({
   // `FocusScope`, então `activeElement` ainda é a origem.
   const origemFoco = useRef<HTMLElement | null>(null)
   const estavaAberta = useRef(false)
+  // Ao escolher uma tela diferente da atual, a casca entrega o foco ao título da
+  // nova tela (`useEffect([tela])`); devolver o foco à origem por cima desse
+  // efeito o deixaria no botão "Buscar" (S1), então nesse caso o
+  // `onCloseAutoFocus` é cancelado. Escolher a própria tela atual não dispara
+  // aquele efeito, então mantém o retorno de foco à origem.
+  const navegou = useRef(false)
 
   useLayoutEffect(() => {
     if (aberta && !estavaAberta.current) {
       const ativo = document.activeElement
       origemFoco.current = ativo instanceof HTMLElement && ativo !== document.body ? ativo : null
+      navegou.current = false
     }
     estavaAberta.current = aberta
   }, [aberta])
@@ -80,6 +98,11 @@ export function PaletaComandos({
   }, [onAbertaChange])
 
   function irPara(tela: IdTela) {
+    // Só há navegação quando a tela muda: aí a casca refoca o título em
+    // `useEffect([tela])` e o retorno de foco não pode competir com isso. Ao
+    // escolher a tela que já está ativa nada muda (o efeito não roda), então
+    // deixamos o `onCloseAutoFocus` devolver o foco à origem — nunca ao `body`.
+    navegou.current = tela !== telaAtual
     onSelecionarTela(tela)
     onAbertaChange(false)
   }
@@ -98,8 +121,19 @@ export function PaletaComandos({
       title="Buscar"
       description="Busque uma tela ou uma ação do portal."
       contentProps={{
-        onCloseAutoFocus: () => {
-          origemFoco.current?.focus()
+        onCloseAutoFocus: (evento) => {
+          if (navegou.current) {
+            navegou.current = false
+            origemFoco.current = null
+            evento.preventDefault()
+            return
+          }
+          // Sem origem válida (paleta aberta por atalho com o foco no `body`, ou
+          // origem já fora do documento), o foco iria para o `body`. Nesse caso
+          // usa o destino reserva da casca (o título da tela), nunca o `body`.
+          const origem = origemFoco.current
+          const destino = origem?.isConnected ? origem : focoReserva?.current
+          destino?.focus()
           origemFoco.current = null
         },
       }}

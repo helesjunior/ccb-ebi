@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 // de CSS por módulo vazio). `tsconfig.app` declara só `vite/client`, daí a
 // supressão pontual dos tipos do Node.
 // @ts-expect-error -- `node:fs` não faz parte dos tipos do app.
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 
 /**
  * Contraste WCAG (razão de luminância) dos pares semânticos usados na
@@ -174,6 +174,7 @@ const PARES_BASE: Omit<Par, 'tema'>[] = [
   { nome: 'input sobre background', frente: 'input', fundo: 'background', minimo: 3 },
   { nome: 'input sobre card', frente: 'input', fundo: 'card', minimo: 3 },
   { nome: 'ring sobre background', frente: 'ring', fundo: 'background', minimo: 3 },
+  { nome: 'ring sobre card', frente: 'ring', fundo: 'card', minimo: 3 },
   // Menu lateral
   {
     nome: 'sidebar-foreground sobre sidebar',
@@ -288,4 +289,26 @@ describe('contraste dos tokens (WCAG 2.2 AA)', () => {
       expect(razao, `${par.nome}: ${medida}`).toBeGreaterThanOrEqual(par.minimo)
     })
   }
+})
+
+/**
+ * S3: o anel de foco é sólido. Com alfa (`ring-ring/50`) o halo media ~2,5:1 no
+ * tema claro e ~2,9:1 no escuro, abaixo do mínimo de 3:1 para indicador de foco.
+ * Os pares `ring sobre background`/`ring sobre card` garantem o token sólido;
+ * esta varredura impede que o alfa volte em qualquer primitivo ou tela.
+ */
+describe('anel de foco (S3)', () => {
+  it('não usa `focus-visible:ring-ring` com alfa', () => {
+    const { dirname } = import.meta as ImportMeta & { dirname: string }
+    const raiz = `${dirname}/..`
+    const arquivos = readdirSync(raiz, { recursive: true, encoding: 'utf8' }) as string[]
+    const comAlfa = arquivos
+      .filter((arquivo) => /\.(css|tsx?)$/.test(arquivo))
+      .filter((arquivo) => !arquivo.includes('.test.'))
+      .filter((arquivo) =>
+        readFileSync(`${raiz}/${arquivo}`, 'utf8').includes('focus-visible:ring-ring/'),
+      )
+
+    expect(comAlfa).toEqual([])
+  })
 })

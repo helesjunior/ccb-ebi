@@ -166,8 +166,10 @@ export function AppShell({
           aberta={paletaAberta}
           onAbertaChange={setPaletaAberta}
           papeis={papeis}
+          telaAtual={tela}
           onSelecionarTela={selecionar}
           onSair={onSair}
+          focoReserva={tituloRef}
         />
 
         <Toaster richColors closeButton />

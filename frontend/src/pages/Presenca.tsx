@@ -471,7 +471,7 @@ export function Presenca({ sessaoId, onVoltar, papeis }: {
                   const ativo = emContingencia ? marcados.some((m) => m.id === candidato.id) : selecionado?.id === candidato.id
                   const bloqueado = !candidato.elegivel
                   return <li key={candidato.id}>
-                  <button type="button" className={`flex min-h-14 w-full scroll-mb-32 flex-col gap-2 rounded-lg border p-3 text-left break-words whitespace-normal transition-colors hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-70 ${ativo ? 'border-primary bg-primary/5 ring-1 ring-primary' : ''}`} disabled={enviando || carregando || bloqueado || !candidato.id || !podeConfirmar} aria-pressed={ativo} onClick={() => emContingencia ? alternarMarcado(candidato) : setSelecionado(candidato)}>
+                  <button type="button" className={`flex min-h-14 w-full scroll-mb-32 flex-col gap-2 rounded-lg border p-3 text-left break-words whitespace-normal transition-colors hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-70 ${ativo ? 'border-primary bg-primary/5 ring-1 ring-primary' : ''}`} disabled={enviando || carregando || bloqueado || !candidato.id || !podeConfirmar} aria-pressed={ativo} onClick={() => emContingencia ? alternarMarcado(candidato) : setSelecionado(candidato)}>
                     <span className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-medium text-balance">{candidato.nome}</span>
                       {candidato.elegivel

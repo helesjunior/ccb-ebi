@@ -425,7 +425,7 @@ export function Inicio({
                         <button
                           type="button"
                           onClick={() => onSelecionarTela(item.id)}
-                          className="group flex h-full w-full items-start gap-3 rounded-xl p-4 text-left focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+                          className="group flex h-full w-full items-start gap-3 rounded-xl p-4 text-left focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:outline-none"
                         >
                           <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary">
                             <Icone className="size-5" aria-hidden="true" />

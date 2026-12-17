@@ -6,6 +6,7 @@ import { axe } from 'jest-axe'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { PaletaComandos } from './PaletaComandos'
+import type { IdTela } from './ListaNav'
 
 const plataformaOriginal = window.navigator.platform
 const fetchOriginal = globalThis.fetch
@@ -14,7 +15,9 @@ const fetchOriginal = globalThis.fetch
  * Casca controlada: um botão abre a paleta (para o teste de foco) e expõe os
  * espiões usados nas asserções.
  */
-function criarPaleta(extras: { papeis?: string[]; abertaInicial?: boolean } = {}) {
+function criarPaleta(
+  extras: { papeis?: string[]; abertaInicial?: boolean; telaAtual?: IdTela } = {},
+) {
   const onSelecionarTela = vi.fn()
   const onSair = vi.fn()
 
@@ -29,6 +32,7 @@ function criarPaleta(extras: { papeis?: string[]; abertaInicial?: boolean } = {}
           aberta={aberta}
           onAbertaChange={setAberta}
           papeis={extras.papeis ?? ['coordenadora']}
+          telaAtual={extras.telaAtual ?? ('inicio' as IdTela)}
           onSelecionarTela={onSelecionarTela}
           onSair={onSair}
         />

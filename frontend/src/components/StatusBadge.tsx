@@ -36,6 +36,11 @@ const SELOS: Record<string, Selo> = {
   // Escala
   prevista: { texto: 'Prevista', variante: 'info', icone: CalendarClockIcon },
   aprovada: { texto: 'Aprovada', variante: 'success', icone: CircleCheckIcon },
+  // Situação da sessão na lista de escalas: três tons distintos (S5), para
+  // "Abaixo do mínimo" não parecer o mesmo selo de "Sem escala".
+  sem_escala: { texto: 'Sem escala', variante: 'outline', icone: CircleSlashIcon },
+  abaixo_do_minimo: { texto: 'Abaixo do mínimo', variante: 'warning', icone: CircleAlertIcon },
+  aguardando_aprovacao: { texto: 'Aguardando aprovação', variante: 'info', icone: ClockIcon },
   // Vaga e escala
   aberta: { texto: 'Aberta', variante: 'info', icone: CircleDotIcon },
   preenchida: { texto: 'Preenchida', variante: 'success', icone: UserCheckIcon },

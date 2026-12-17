@@ -79,11 +79,11 @@ export function SeletorEscopo({
       >
         <SelectTrigger
           aria-label="Atuando como: contexto de atuação"
-          size={naGaveta ? 'default' : 'sm'}
+          size="default"
           className={cn(
             'text-sm',
             naGaveta
-              ? 'w-full border-sidebar-foreground/25 bg-transparent text-sidebar-foreground shadow-none hover:bg-sidebar-active/60 focus-visible:border-sidebar-indicator focus-visible:ring-sidebar-indicator/50 dark:bg-transparent dark:hover:bg-sidebar-active/60 [&_svg]:text-sidebar-muted'
+              ? 'w-full border-sidebar-foreground/25 bg-transparent text-sidebar-foreground shadow-none hover:bg-sidebar-active/60 focus-visible:border-sidebar-indicator focus-visible:ring-sidebar-indicator dark:bg-transparent dark:hover:bg-sidebar-active/60 [&_svg]:text-sidebar-muted'
               : 'w-[190px] max-w-[38vw] border-border bg-transparent text-foreground',
           )}
         >
@@ -163,7 +163,7 @@ export function Cabecalho({
               variant="ghost"
               size="icon-sm"
               aria-label="Abrir menu de navegação"
-              className="-ml-1 shrink-0"
+              className="size-11 shrink-0 -ml-1"
             >
               <MenuIcon className="size-5" aria-hidden="true" />
             </Button>
@@ -191,7 +191,7 @@ export function Cabecalho({
           size="sm"
           onClick={onAbrirBusca}
           aria-label="Buscar"
-          className="gap-2 px-2 text-muted-foreground"
+          className="h-11 gap-2 px-2 text-muted-foreground lg:h-10"
         >
           <SearchIcon className="size-4" aria-hidden="true" />
           <span className="hidden xl:inline">Buscar</span>
@@ -221,6 +221,7 @@ export function Cabecalho({
             papel={papel}
             ativo={ativo}
             variante="avatar"
+            className="size-11"
             onIrPerfil={onIrPerfil}
             onSelecionarTela={onSelecionarTela}
             onSair={onSair}
