@@ -428,6 +428,15 @@ it('B8 sessoes_sem_escala respeita a supervisao e a equipe da coordenadora', fun
         ->and($semEquipe['sessoes_sem_escala'])->toBe(0)
         ->and($auxi['sessoes_sem_escala'])->toBe(0)
         ->and($ministro['sessoes_sem_escala'])->toBe(0);
+
+    // Vale a equipe, nao o papel no EBI: apontar outra coordenadora na equipe
+    // tira o contador de quem nao e mais a dona vigente.
+    $outra = membroEscala('coordenadora', 'ebi', $c['ebi']->id);
+    $c['equipe']->forceFill(['coordenadora_id' => $outra->id])->save();
+
+    $coordDepois = pendDados(pendGet($c['coord'], pendCabecalho('coordenadora', 'ebi', $c['ebi']->id)));
+
+    expect($coordDepois['sessoes_sem_escala'])->toBe(0);
 });
 
 it('B9 confirmacoes_pendentes exige escala aprovada e sessao ativa', function () {
@@ -596,6 +605,57 @@ it('B16 a janela anda com o relogio local', function () {
 
 it('B17 sem token responde 401', function () {
     test()->getJson(pendUrl())->assertStatus(401);
+});
+
+it('B20 as janelas usam o fuso da EBI, nao um fuso fixo', function () {
+    $c = cenarioEscala();
+    $c['igreja']->forceFill(['timezone' => 'America/Manaus'])->save();
+
+    // 23:30 de 13/01 em Manaus (UTC-4) e 03:30Z de 14/01: o ultimo instante da
+    // janela local. Com um fuso fixo de Sao Paulo ele ficaria de fora.
+    $inicio = CarbonImmutable::parse('2027-01-13 23:30:00', 'America/Manaus');
+
+    $sessao = Sessao::factory()->create([
+        'ebi_id' => $c['ebi']->id,
+        'igreja_id' => $c['igreja']->id,
+        'inicio_previsto' => $inicio->utc()->toDateTimeString(),
+        'fim_previsto' => $inicio->addMinutes(90)->utc()->toDateTimeString(),
+        'status' => Sessao::STATUS_PREVISTA,
+    ]);
+
+    $escala = pendEscala($c, $sessao, ['status' => Escala::STATUS_APROVADA]);
+    pendTroca(
+        pendMembro($escala, $c['auxi']->id, EscalaMembro::FUNCAO_AUXILIAR, EscalaMembro::STATUS_TROCA_SOLICITADA),
+        $c['auxi']->id,
+    );
+    pendMembro($escala, $c['coord']->id, EscalaMembro::FUNCAO_COORDENADORA, EscalaMembro::STATUS_ESCALADO);
+    pendVaga($escala);
+
+    $chefe = pendDados(pendGet($c['chefe'], pendCabecalho('coordenadora_chefe', 'ebi', $c['ebi']->id)));
+    $coord = pendDados(pendGet($c['coord'], pendCabecalho('coordenadora', 'ebi', $c['ebi']->id)));
+
+    expect($chefe['trocas_a_decidir'])->toBe(1)
+        ->and($coord['ofertas_a_escolher'])->toBe(1)
+        ->and($coord['confirmacoes_pendentes'])->toBe(1)
+        // A vaga do painel pessoal segue o mesmo fuso; a chefe nao e membro da
+        // escala, entao a vaga aparece para ela.
+        ->and($chefe['vagas_abertas_para_mim'])->toBe(1);
+
+    // O instante seguinte ao fim da janela local fica de fora em qualquer fuso.
+    $depois = CarbonImmutable::parse('2027-01-14 00:30:00', 'America/Manaus');
+
+    Sessao::query()->whereKey($sessao->id)->update([
+        'inicio_previsto' => $depois->utc()->toDateTimeString(),
+        'fim_previsto' => $depois->addMinutes(90)->utc()->toDateTimeString(),
+    ]);
+
+    $chefeDepois = pendDados(pendGet($c['chefe'], pendCabecalho('coordenadora_chefe', 'ebi', $c['ebi']->id)));
+    $coordDepois = pendDados(pendGet($c['coord'], pendCabecalho('coordenadora', 'ebi', $c['ebi']->id)));
+
+    expect($chefeDepois['trocas_a_decidir'])->toBe(0)
+        ->and($coordDepois['ofertas_a_escolher'])->toBe(0)
+        ->and($coordDepois['confirmacoes_pendentes'])->toBe(0)
+        ->and($chefeDepois['vagas_abertas_para_mim'])->toBe(0);
 });
 
 // ---------------------------------------------------------------------------

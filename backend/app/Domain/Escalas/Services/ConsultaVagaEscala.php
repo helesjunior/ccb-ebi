@@ -60,7 +60,7 @@ class ConsultaVagaEscala implements ConsultarVagaEscala
         );
     }
 
-    public function paraMim(string $usuarioId, array $escopos, string $inicio, string $fim): array
+    public function paraMim(string $usuarioId, array $escopos, string $inicio, string $fim, ?string $fuso = null): array
     {
         $ebiIds = array_values(array_unique(array_filter(array_column($escopos, 'ebi_id'))));
         $igrejaIds = array_values(array_unique(array_filter(array_column($escopos, 'igreja_id'))));
@@ -70,8 +70,11 @@ class ConsultaVagaEscala implements ConsultarVagaEscala
         }
 
         // O periodo vem em dias locais: um dia local pode cair em outro dia UTC.
-        $de = CarbonImmutable::parse($inicio, 'America/Sao_Paulo')->startOfDay()->utc();
-        $ate = CarbonImmutable::parse($fim, 'America/Sao_Paulo')->endOfDay()->addSecond()->utc();
+        // O painel publico nao tem EBI no contexto e usa o fuso do produto; o
+        // painel de pendencias passa o fuso da EBI em que a pessoa atua.
+        $fuso ??= 'America/Sao_Paulo';
+        $de = CarbonImmutable::parse($inicio, $fuso)->startOfDay()->utc();
+        $ate = CarbonImmutable::parse($fim, $fuso)->endOfDay()->addSecond()->utc();
 
         $vagas = $this->baseQuery(ProjecaoVaga::Publica, $usuarioId)
             ->join('escala', 'escala.id', '=', 'vaga_escala.escala_id')

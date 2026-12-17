@@ -7,7 +7,7 @@
 2. Detectar conflitos de horário entre igrejas e alertar sobre lacunas de cobertura. O conflito é informativo e não bloqueia a escala.
 3. Toda sessão exige a **equipe mínima** definida no [ADR-0010](../../06-arquitetura/decisoes/ADR-0010-equipe-minima-e-aprovacao-de-escala.md) (fórmula, estimativa digitada e aviso durante a sessão); a escala é **aprovada pela coordenadora chefe** do EBI — ou pelo `adm_igreja` quando não há chefe vigente —, que também decide as trocas ([ADR-0033](../../06-arquitetura/decisoes/ADR-0033-coordenadora-chefe-e-regras-da-escala.md)).
 4. Permitir confirmação e pedido de troca pela equipe.
-5. Notificar a equipe sobre novas escalas, alterações e lembretes, conforme preferências. *(dentro do sistema: cartão "Pendências de escalas" no Início (2.23); e-mail/push no E12)*
+5. Notificar a equipe sobre novas escalas, alterações e lembretes, conforme preferências. *(dentro do sistema: cartão "Pendências de escalas" no Início (2.23), na janela de hoje a hoje+30 em dias locais da EBI; e-mail/push no E12)*
 6. Manter histórico de escala planejada versus cumprida: o relatório compara a escala aprovada com a presença registrada e o M-06 mostra a cobertura.
 7. Cada coordenadora monta e mantém a **própria equipe** de auxiliares; uma auxiliar pode servir a mais de uma coordenadora. A escala nasce de uma dessas equipes e pertence à equipe: a dona da equipe é a dona da escala ([ADR-0034](../../06-arquitetura/decisoes/ADR-0034-equipes-da-coordenadora-e-vaga-de-escala.md)).
 8. A escala cresce no dia: incluir membro depois de aprovada **preserva a aprovação**; retirar membro, mudar função ou estimativa faz voltar a `prevista`.
@@ -23,6 +23,7 @@
 - A vaga aberta aparece em "Minhas escalas" de quem tem vínculo vigente no EBI/igreja da sessão e **não** está na escala; oferecer e retirar a própria oferta funcionam.
 - A pessoa escolhida entra `confirmado` sem nova confirmação; a vaga vira `preenchida` e as demais ofertas `descartada`.
 - A supervisão (`ministerio_local` e acima) vê a contagem de ofertas e quem foi escolhida, **nunca** os nomes de quem não foi escolhida.
+- O cartão de pendências só conta o que a pessoa consegue resolver: a coordenadora vê apenas as sessões sem escala das equipes em que é a dona vigente hoje, e uma escala com várias vagas a escolher conta uma vez.
 
 ## Relacionados
 - Fluxos: [FL-04](../fluxos/FL-04-escala.md)

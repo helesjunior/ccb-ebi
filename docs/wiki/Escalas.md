@@ -111,7 +111,7 @@ quem desfez, quando, e quantas pessoas, trocas, vagas e ofertas saíram.
 ### Pendências no Início
 
 O **Início** traz o cartão **Pendências de escalas**, com o que espera por você nos próximos 30
-dias:
+dias (contados no fuso do seu EBI, não no horário de Brasília):
 
 | Item | Para onde leva |
 |---|---|
@@ -122,8 +122,10 @@ dias:
 | "N escalas esperam sua confirmação" | **Minhas escalas** |
 | "N vagas abertas em que você pode se oferecer" | **Minhas escalas** |
 
-Só aparece o que é maior que zero; sem nada, o cartão diz "Nada pendente nas escalas". Os itens de
-gestão seguem o **contexto de atuação** escolhido: no contexto da igreja ou do EBI você vê as
+Só aparece o que é maior que zero; sem nada, o cartão diz "Nada pendente nas escalas". Cada número
+conta o que você consegue resolver: "sessões sem escala", para a coordenação, só as equipes em que
+ela é a responsável vigente hoje; e uma escala com várias vagas a escolher conta uma vez. Os itens
+de gestão seguem o **contexto de atuação** escolhido: no contexto da igreja ou do EBI você vê as
 pendências daquele território; como Super Admin, só as suas. O cartão não avisa o que é *novo*
 desde a última visita — para isso é preciso abrir a tela.
 

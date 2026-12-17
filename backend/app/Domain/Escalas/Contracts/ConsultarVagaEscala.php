@@ -27,9 +27,10 @@ interface ConsultarVagaEscala
      * equipe vigente hoje, exceto escalas em que ela ja e membro ativo.
      *
      * @param  list<array{ebi_id: ?string, igreja_id: string}>  $escopos
+     * @param  string|null  $fuso  fuso dos dias locais da janela (padrao do painel publico)
      * @return list<array<string, mixed>>
      */
-    public function paraMim(string $usuarioId, array $escopos, string $inicio, string $fim): array;
+    public function paraMim(string $usuarioId, array $escopos, string $inicio, string $fim, ?string $fuso = null): array;
 
     /**
      * Vaga escolhida (ja preenchida) vista pela projecao pedida.

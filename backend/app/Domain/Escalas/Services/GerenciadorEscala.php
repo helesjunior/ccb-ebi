@@ -201,6 +201,10 @@ class GerenciadorEscala implements GerirEscala
      * equipe do destino e carregada uma vez para o pre-filtro; a criacao ainda
      * revalida cada membro na data do destino.
      *
+     * Se um membro perder a vigencia entre o pre-filtro e a revalidacao (corrida
+     * com o encerramento do vinculo), ele entra em `ignorados` e a copia segue
+     * com os demais — nao derruba a copia inteira com 422.
+     *
      * @return array{escala: Escala, ignorados: list<array{usuario_id: string, motivo: string}>}
      */
     public function copiar(string $escalaOrigemId, string $sessaoDestinoId, ContextoDecisao $contexto, ?string $autorId): array
@@ -236,15 +240,38 @@ class GerenciadorEscala implements GerirEscala
             $elegiveis[] = ['usuario_id' => (string) $membro->usuario_id, 'funcao' => $funcao];
         }
 
-        $escala = DB::transaction(function () use ($origem, $sessaoDestinoId, $elegiveis, $contexto, $autorId, $ignorados): Escala {
-            $escala = $this->criar(
-                $sessaoDestinoId,
-                (int) $origem->estimativa_participantes,
-                $elegiveis,
-                $contexto,
-                $autorId,
-                (string) $origem->equipe_id,
-            );
+        [$escala, $ignorados] = DB::transaction(function () use ($origem, $destino, $sessaoDestinoId, $elegiveis, $contexto, $autorId, $ignorados): array {
+            $restantes = $elegiveis;
+            $escala = null;
+
+            while (! $escala instanceof Escala) {
+                try {
+                    $escala = $this->criar(
+                        $sessaoDestinoId,
+                        (int) $origem->estimativa_participantes,
+                        $restantes,
+                        $contexto,
+                        $autorId,
+                        (string) $origem->equipe_id,
+                    );
+                } catch (ProblemException $e) {
+                    if ($e->problemCode !== 'membro_inelegivel') {
+                        throw $e;
+                    }
+
+                    // Reavalia com a equipe relida: quem perdeu a vigencia sai
+                    // da copia e vira ignorado; os demais seguem para a nova
+                    // tentativa. Sem ninguem para tirar, a corrida nao explica o
+                    // erro e ele sobe.
+                    [$restantes, $perdidos] = $this->separarInelegiveis($destino, $restantes);
+
+                    if ($perdidos === []) {
+                        throw $e;
+                    }
+
+                    $ignorados = array_merge($ignorados, $perdidos);
+                }
+            }
 
             $this->auditoria->registrar([
                 'acao' => 'escala.copiada',
@@ -257,15 +284,40 @@ class GerenciadorEscala implements GerirEscala
                     'escala_origem_id' => (string) $origem->id,
                     'sessao_id' => $sessaoDestinoId,
                     'sessao_origem_id' => (string) $origem->sessao_id,
-                    'copiados' => count($elegiveis),
+                    'copiados' => count($restantes),
                     'ignorados' => count($ignorados),
                 ],
             ]);
 
-            return $escala;
+            return [$escala, $ignorados];
         });
 
         return ['escala' => $escala, 'ignorados' => $ignorados];
+    }
+
+    /**
+     * Relê a equipe do destino e separa quem deixou de ser elegivel.
+     *
+     * @param  array<int, array{usuario_id: string, funcao: string}>  $membros
+     * @return array{0: array<int, array{usuario_id: string, funcao: string}>, 1: list<array{usuario_id: string, motivo: string}>}
+     */
+    private function separarInelegiveis(IntervaloSessao $destino, array $membros): array
+    {
+        $equipe = $this->equipe->equipe($destino->ebiId, $destino->igrejaId);
+        $restantes = [];
+        $perdidos = [];
+
+        foreach ($membros as $membro) {
+            if ($this->elegivelOuMotivo($destino, $equipe, $membro['usuario_id'], $membro['funcao']) !== null) {
+                $perdidos[] = ['usuario_id' => $membro['usuario_id'], 'motivo' => 'membro_inelegivel'];
+
+                continue;
+            }
+
+            $restantes[] = $membro;
+        }
+
+        return [$restantes, $perdidos];
     }
 
     /**
@@ -511,7 +563,7 @@ class GerenciadorEscala implements GerirEscala
                 'sessao_em_estado_invalido',
                 'Sessão em estado inválido',
                 409,
-                'SÃ³ Ã© possÃ­vel montar a escala de uma sessão prevista ou aberta.',
+                'Só é possível montar a escala de uma sessão prevista ou aberta.',
             );
         }
 
