@@ -13,6 +13,7 @@ use App\Domain\Escalas\Models\SolicitacaoTrocaEscala;
 use App\Domain\Escalas\Models\VagaEscala;
 use App\Domain\Identidade\Contracts\ConsultarEquipeEbi;
 use App\Domain\Identidade\Contracts\ContextoDecisao;
+use App\Domain\Organizacao\Contracts\ConsultarEbi;
 use App\Domain\Sessoes\Contracts\ConsultarSessao;
 use App\Domain\Sessoes\Contracts\IntervaloSessao;
 use App\Domain\Sessoes\Contracts\SessaoEbi;
@@ -23,15 +24,14 @@ use Carbon\CarbonImmutable;
  * pergunta que a acao correspondente responderia: so conta o que a pessoa
  * realmente poderia aprovar, decidir, escolher, ver ou confirmar.
  *
- * A janela e de dias locais de Sao Paulo. Os contadores de gestao so olham as
- * EBIs que o chamador entregou (ja filtradas por papel e territorio); sem
- * elas, ficam em zero — o servico nunca varre EBIs por conta propria. Tudo vive
- * em variaveis locais: nada de estado mutavel entre requisicoes (Octane).
+ * A janela e de dias locais de cada EBI (fuso da igreja da EBI): o mesmo dia
+ * local pode cair em outro dia UTC. Os contadores de gestao so olham as EBIs
+ * que o chamador entregou (ja filtradas por papel e territorio); sem elas,
+ * ficam em zero — o servico nunca varre EBIs por conta propria. Tudo vive em
+ * variaveis locais: nada de estado mutavel entre requisicoes (Octane).
  */
 class ConsultaPendenciasEscala implements ConsultarPendenciasEscala
 {
-    private const FUSO = 'America/Sao_Paulo';
-
     /** Sessoes em que ainda da para agir. */
     private const STATUS_SESSAO_ATIVOS = ['prevista', 'aberta'];
 
@@ -46,6 +46,7 @@ class ConsultaPendenciasEscala implements ConsultarPendenciasEscala
         private readonly QuemAprova $quemAprova,
         private readonly DonaDaEscala $dona,
         private readonly ConsultarEquipeEbi $equipe,
+        private readonly ConsultarEbi $ebis,
     ) {}
 
     public function pendencias(
@@ -55,9 +56,6 @@ class ConsultaPendenciasEscala implements ConsultarPendenciasEscala
         string $inicio,
         string $fim,
     ): array {
-        $deUtc = CarbonImmutable::parse($inicio, self::FUSO)->startOfDay()->utc()->toDateTimeString();
-        $ateUtc = CarbonImmutable::parse($fim, self::FUSO)->endOfDay()->addSecond()->utc()->toDateTimeString();
-
         $contadores = [
             'escalas_a_aprovar' => 0,
             'trocas_a_decidir' => 0,
@@ -73,6 +71,13 @@ class ConsultaPendenciasEscala implements ConsultarPendenciasEscala
             if ($sessoes === []) {
                 continue;
             }
+
+            // O dia local e o da EBI, nao um fuso fixo: em Manaus uma sessao
+            // das 23:30 termina as 03:30Z do dia seguinte e ainda pertence a
+            // janela.
+            $fuso = $sessoes[0]->timezone;
+            $deUtc = CarbonImmutable::parse($inicio, $fuso)->startOfDay()->utc()->toDateTimeString();
+            $ateUtc = CarbonImmutable::parse($fim, $fuso)->endOfDay()->addSecond()->utc()->toDateTimeString();
 
             $ids = array_map(fn (SessaoEbi $sessao): string => $sessao->id, $sessoes);
 
@@ -94,6 +99,13 @@ class ConsultaPendenciasEscala implements ConsultarPendenciasEscala
             $contadores['sessoes_sem_escala'] += $this->sessoesSemEscala($contexto, $ebiId, $sessoes, array_keys($escalas));
         }
 
+        // Os contadores pessoais nao sao de uma EBI so: usam o fuso da EBI do
+        // contexto em que a pessoa esta atuando.
+        $escoposDeEquipe = $this->dona->escoposDeEquipe($usuarioId);
+        $fuso = $this->fusoDoContexto($contexto, $ebisDeGestao, $escoposDeEquipe);
+        $deUtc = CarbonImmutable::parse($inicio, $fuso)->startOfDay()->utc()->toDateTimeString();
+        $ateUtc = CarbonImmutable::parse($fim, $fuso)->endOfDay()->addSecond()->utc()->toDateTimeString();
+
         return [
             'inicio' => $inicio,
             'fim' => $fim,
@@ -104,11 +116,62 @@ class ConsultaPendenciasEscala implements ConsultarPendenciasEscala
             'confirmacoes_pendentes' => $this->confirmacoesPendentes($usuarioId, $deUtc, $ateUtc),
             'vagas_abertas_para_mim' => count($this->vagas->paraMim(
                 $usuarioId,
-                $this->dona->escoposDeEquipe($usuarioId),
+                $escoposDeEquipe,
                 $inicio,
                 $fim,
+                $fuso,
             )),
         ];
+    }
+
+    /**
+     * Fuso da EBI em que a pessoa atua. O escopo `ebi` e o caso direto; no
+     * escopo `igreja` vale o fuso da igreja (todas as EBIs dela compartilham),
+     * obtido pela primeira EBI da igreja. Sem contexto resolvivel, cai para a
+     * primeira EBI de gestao/equipe e, por fim, para o fuso da aplicacao.
+     *
+     * @param  array<int, string>  $ebisDeGestao
+     * @param  array<int, array{ebi_id: ?string, igreja_id: string}>  $escoposDeEquipe
+     */
+    private function fusoDoContexto(ContextoDecisao $contexto, array $ebisDeGestao, array $escoposDeEquipe): string
+    {
+        $ebiId = null;
+
+        if ($contexto->tipoEscopo === 'ebi' && $contexto->escopoId !== '') {
+            $ebiId = $contexto->escopoId;
+        } elseif ($contexto->tipoEscopo === 'igreja' && $contexto->escopoId !== '') {
+            $ebis = $this->ebis->listarPorEscopo('igreja', $contexto->escopoId);
+            $ebiId = $ebis[0]->id ?? null;
+        }
+
+        if ($ebiId === null) {
+            $ebiId = $ebisDeGestao[0] ?? null;
+        }
+
+        if ($ebiId === null) {
+            foreach ($escoposDeEquipe as $escopo) {
+                if ($escopo['ebi_id'] !== null) {
+                    $ebiId = $escopo['ebi_id'];
+
+                    break;
+                }
+
+                $ebis = $this->ebis->listarPorEscopo('igreja', $escopo['igreja_id']);
+                $ebiId = $ebis[0]->id ?? null;
+
+                if ($ebiId !== null) {
+                    break;
+                }
+            }
+        }
+
+        if ($ebiId === null) {
+            return (string) config('app.timezone');
+        }
+
+        $dados = $this->ebis->dados($ebiId);
+
+        return $dados === null ? (string) config('app.timezone') : $dados->timezone;
     }
 
     /**
@@ -258,8 +321,8 @@ class ConsultaPendenciasEscala implements ConsultarPendenciasEscala
 
     /**
      * Sessoes `prevista` ainda sem escala que a pessoa enxerga: a supervisao ve
-     * todas; a coordenadora so quando coordena uma equipe do EBI com papel
-     * vigente hoje.
+     * todas; a coordenadora so quando e a dona vigente hoje de uma equipe do
+     * EBI — a mesma condicao que `equipeValida` exige para montar a escala.
      *
      * @param  array<int, SessaoEbi>  $sessoes
      * @param  array<int, string>  $comEscala  sessoes que ja tem escala
@@ -275,33 +338,39 @@ class ConsultaPendenciasEscala implements ConsultarPendenciasEscala
             return 0;
         }
 
-        return $this->podeVerSessoesSemEscala($contexto, $ebiId, $candidatas[0]->igrejaId)
+        if (in_array($contexto->papelCodigo, self::PAPEIS_SUPERVISAO, true)) {
+            return count($candidatas);
+        }
+
+        if ($contexto->papelCodigo !== 'coordenadora' || $contexto->usuarioId === '') {
+            return 0;
+        }
+
+        // Todas as sessoes de uma EBI sao da igreja dela; a vigencia e checada
+        // nesse recorte, como em `GerenciadorEscala::equipeValida`.
+        return $this->coordenaEquipeVigenteHoje($contexto->usuarioId, $ebiId, $candidatas[0]->igrejaId)
             ? count($candidatas)
             : 0;
     }
 
-    private function podeVerSessoesSemEscala(ContextoDecisao $contexto, string $ebiId, string $igrejaId): bool
+    /**
+     * A pessoa e a coordenadora apontada por uma equipe do EBI e tem papel de
+     * coordenacao vigente hoje no recorte do EBI/igreja.
+     */
+    private function coordenaEquipeVigenteHoje(string $usuarioId, string $ebiId, string $igrejaId): bool
     {
-        if (in_array($contexto->papelCodigo, self::PAPEIS_SUPERVISAO, true)) {
-            return true;
-        }
-
-        if ($contexto->papelCodigo !== 'coordenadora' || $contexto->usuarioId === '') {
-            return false;
-        }
-
         $coordena = Equipe::query()
             ->where('ebi_id', $ebiId)
-            ->where('coordenadora_id', $contexto->usuarioId)
+            ->where('coordenadora_id', $usuarioId)
             ->exists();
 
         if (! $coordena) {
             return false;
         }
 
-        $papeis = $this->equipe->papeisVigentesHoje([$contexto->usuarioId], $ebiId, $igrejaId);
+        $papeis = $this->equipe->papeisVigentesHoje([$usuarioId], $ebiId, $igrejaId);
 
-        return in_array('coordenadora', $papeis[$contexto->usuarioId] ?? [], true);
+        return array_intersect($papeis[$usuarioId] ?? [], ['coordenadora', 'coordenadora_chefe']) !== [];
     }
 
     /**

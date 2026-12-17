@@ -8,6 +8,7 @@ use App\Domain\Escalas\Models\EscalaMembro;
 use App\Domain\Escalas\Models\OfertaVagaEscala;
 use App\Domain\Escalas\Models\SolicitacaoTrocaEscala;
 use App\Domain\Escalas\Models\VagaEscala;
+use App\Domain\Identidade\Contracts\ConsultarEquipeEbi;
 use App\Domain\Identidade\Contracts\ContextoDecisao;
 use App\Domain\Identidade\Models\Papel;
 use App\Domain\Identidade\Models\Usuario;
@@ -262,6 +263,76 @@ it('ignora quem nao esta vigente na data da sessao de destino', function () {
     ])
         ->and(count($resposta->json('escala.membros')))->toBe(2)
         ->and(cpUsuariosDa(cpEscalaDaSessao($c['destino']->id)))->not->toContain((string) $c['a2']->id);
+});
+
+it('membro que perde a vigencia entre o pre-filtro e a revalidacao vira ignorado', function () {
+    $c = cpCenario();
+    $real = app(ConsultarEquipeEbi::class);
+
+    // Simula a corrida com o encerramento do vinculo: o pre-filtro (fora da
+    // transacao de escrita) ainda ve a pessoa; na primeira releitura da equipe
+    // dentro da transacao o vinculo ja terminou. A copia precisa ignorar so
+    // quem caiu, nao responder 422 e derrubar a copia inteira.
+    app()->instance(ConsultarEquipeEbi::class, new class($real, (string) $c['a2']->id) implements ConsultarEquipeEbi
+    {
+        private bool $encerrado = false;
+
+        public function __construct(
+            private readonly ConsultarEquipeEbi $real,
+            private readonly string $usuarioId,
+        ) {}
+
+        public function equipe(string $ebiId, string $igrejaId): array
+        {
+            if (! $this->encerrado && DB::transactionLevel() > 0) {
+                $this->encerrado = true;
+                VinculoAcesso::query()->where('usuario_id', $this->usuarioId)->update(['fim' => '2026-12-13']);
+            }
+
+            return $this->real->equipe($ebiId, $igrejaId);
+        }
+
+        public function papeisVigentesHoje(array $usuarioIds, string $ebiId, string $igrejaId): array
+        {
+            return $this->real->papeisVigentesHoje($usuarioIds, $ebiId, $igrejaId);
+        }
+
+        public function vigencias(array $usuarioIds, string $ebiId, string $igrejaId): array
+        {
+            return $this->real->vigencias($usuarioIds, $ebiId, $igrejaId);
+        }
+
+        public function chefeVigente(string $ebiId): ?string
+        {
+            return $this->real->chefeVigente($ebiId);
+        }
+
+        public function nomes(array $usuarioIds): array
+        {
+            return $this->real->nomes($usuarioIds);
+        }
+
+        public function escoposDeEquipeVigentes(string $usuarioId): array
+        {
+            return $this->real->escoposDeEquipeVigentes($usuarioId);
+        }
+    });
+
+    $resposta = cpCopiar($c['coord'], $c['escala']->id, $c['destino']->id)->assertStatus(201);
+
+    $esperados = collect([$c['a1']->id, $c['a3']->id])
+        ->map(fn ($id): string => (string) $id)
+        ->sort()
+        ->values()
+        ->all();
+
+    expect($resposta->json('ignorados'))->toBe([
+        ['usuario_id' => (string) $c['a2']->id, 'motivo' => 'membro_inelegivel'],
+    ])
+        ->and(cpUsuariosDa(cpEscalaDaSessao($c['destino']->id)))->toBe($esperados)
+        ->and(Escala::query()->where('sessao_id', $c['destino']->id)->count())->toBe(1)
+        ->and(EventoAuditoria::query()->where('acao', 'escala.criada')->count())->toBe(1)
+        ->and(EventoAuditoria::query()->where('acao', 'escala.copiada')->count())->toBe(1);
 });
 
 it('copia vazia quando ninguem e elegivel, sem falhar', function () {

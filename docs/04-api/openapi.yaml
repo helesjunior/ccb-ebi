@@ -1591,14 +1591,17 @@ paths:
       tags: [escalas]
       summary: Pendencias das escalas do usuario
       description: >-
-        Contadores calculados na hora para a janela de hoje ate hoje+30 (datas
-        em `America/Sao_Paulo`). Nao exige Gate de operacao: o recorte e o
-        vinculo do usuario autenticado. Os contadores de gestao
-        (`escalas_a_aprovar`, `trocas_a_decidir`, `ofertas_a_escolher`,
-        `sessoes_sem_escala`) so sao calculados com `X-Acting-Scope` de escopo
-        `ebi` ou `igreja`; sem contexto, ou em `pais`/`global`, vem 0. Os
-        pessoais (`confirmacoes_pendentes`, `vagas_abertas_para_mim`) nao
-        dependem do contexto. Nao devolve nomes nem ids.
+        Contadores calculados na hora para a janela de hoje ate hoje+30, em dias
+        locais da EBI (fuso da igreja da EBI, nao um fuso fixo). Nao exige Gate
+        de operacao: o recorte e o vinculo do usuario autenticado. Os contadores
+        de gestao (`escalas_a_aprovar`, `trocas_a_decidir`,
+        `ofertas_a_escolher`, `sessoes_sem_escala`) so sao calculados com
+        `X-Acting-Scope` de escopo `ebi` ou `igreja`; sem contexto, ou em
+        `pais`/`global`, vem 0. `ofertas_a_escolher` conta uma vez por escala com
+        oferta pendente; `sessoes_sem_escala`, para a coordenadora, so conta as
+        sessoes das equipes em que ela e a dona vigente hoje. Os pessoais
+        (`confirmacoes_pendentes`, `vagas_abertas_para_mim`) nao dependem do
+        contexto. Nao devolve nomes nem ids.
       security:
         - bearerAuth: []
       parameters:
