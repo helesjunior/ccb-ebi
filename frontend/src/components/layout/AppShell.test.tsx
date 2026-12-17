@@ -148,6 +148,64 @@ describe('AppShell', () => {
     expect(novoTitulo).toHaveFocus()
   })
 
+  it('escolher uma tela na paleta deixa o foco no título, não no botão de busca (S1)', async () => {
+    const { rerender, props } = renderizar({ tela: 'inicio' })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Buscar' }))
+    const campo = await screen.findByPlaceholderText('Buscar tela ou ação…')
+    await userEvent.type(campo, 'Sessões')
+    await userEvent.keyboard('{Enter}')
+
+    expect(props.onSelecionarTela).toHaveBeenCalledWith('sessoes')
+
+    rerender(
+      <AppShell {...props} titulo="Sessões" tela="sessoes">
+        <p>Conteúdo da tela</p>
+      </AppShell>,
+    )
+
+    // A casca foca o título na troca de tela; o `onCloseAutoFocus` da paleta não
+    // pode devolver o foco ao botão que a abriu.
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Buscar' })).not.toHaveFocus()
+  })
+
+  it('escolher na paleta a tela que já está ativa não deixa o foco no body (S1 residual)', async () => {
+    renderizar({ tela: 'inicio' })
+
+    const busca = screen.getByRole('button', { name: 'Buscar' })
+    await userEvent.click(busca)
+    const campo = await screen.findByPlaceholderText('Buscar tela ou ação…')
+    await userEvent.type(campo, 'Início')
+    await userEvent.keyboard('{Enter}')
+
+    // Sem troca de tela o `useEffect([tela])` da casca não roda; o foco deve
+    // voltar ao gatilho que abriu a paleta, nunca cair no `body`.
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(document.activeElement).not.toBe(document.body)
+    expect(busca).toHaveFocus()
+  })
+
+  it('Ctrl+K sem foco anterior e a tela ativa não deixa o foco no body (B-nova-2)', async () => {
+    renderizar({ tela: 'inicio' })
+
+    // Página recém-carregada, nada clicado: o `activeElement` é o `body` e não
+    // há origem para onde devolver o foco ao fechar a paleta.
+    expect(document.activeElement).toBe(document.body)
+
+    await userEvent.keyboard('{Control>}k{/Control}')
+    const campo = await screen.findByPlaceholderText('Buscar tela ou ação…')
+    await userEvent.type(campo, 'Início')
+    await userEvent.keyboard('{Enter}')
+
+    // Sem troca de tela o `useEffect([tela])` não roda; o foco tem de cair no
+    // destino reserva (o título), nunca no `body` (WCAG 2.4.3).
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(document.activeElement).not.toBe(document.body)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
+  })
+
   it('mantém o título do documento no formato "tela · EBI"', () => {
     const { rerender, props } = renderizar({ titulo: 'Início' })
     expect(document.title).toBe('Início · EBI')
@@ -328,8 +386,11 @@ describe('AppShell', () => {
     expect(
       within(gaveta).getByRole('navigation', { name: 'Navegação principal' }),
     ).toBeInTheDocument()
-    // Na gaveta o alvo é de 44 px.
-    expect(within(gaveta).getByRole('button', { name: 'Início' })).toHaveClass('h-11')
+    // Na gaveta o alvo é de 44 px em qualquer largura abaixo de 1024 px.
+    expect(within(gaveta).getByRole('button', { name: 'Início' })).toHaveClass(
+      'h-11',
+      'md:h-11',
+    )
     await waitFor(() => expect(gaveta).toContainElement(document.activeElement as HTMLElement))
 
     // `Esc` fecha a gaveta e devolve o foco ao botão que a abriu.

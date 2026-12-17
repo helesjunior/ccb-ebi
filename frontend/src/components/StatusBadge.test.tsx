@@ -6,6 +6,9 @@ import { StatusBadge } from './StatusBadge'
 const ESTADOS: [string, string][] = [
   ['prevista', 'Prevista'],
   ['aprovada', 'Aprovada'],
+  ['sem_escala', 'Sem escala'],
+  ['abaixo_do_minimo', 'Abaixo do mínimo'],
+  ['aguardando_aprovacao', 'Aguardando aprovação'],
   ['pendente', 'Pendente'],
   ['cancelada', 'Cancelada'],
   ['confirmado', 'Confirmado'],
@@ -37,6 +40,21 @@ describe('StatusBadge', () => {
     expect(container.querySelector('[data-slot="badge"]')).toHaveAttribute(
       'data-variant',
       'outline'
+    )
+  })
+
+  // S5: os três estados da lista de escalas precisam de tons distintos — sem
+  // isso, "Abaixo do mínimo" caía no neutro e ficava igual a "Sem escala".
+  it.each([
+    ['sem_escala', 'outline'],
+    ['abaixo_do_minimo', 'warning'],
+    ['aguardando_aprovacao', 'info'],
+    ['aprovada', 'success'],
+  ])('mapeia %s para a variante %s (S5)', (estado, variante) => {
+    const { container } = render(<StatusBadge estado={estado} />)
+    expect(container.querySelector('[data-slot="badge"]')).toHaveAttribute(
+      'data-variant',
+      variante
     )
   })
 

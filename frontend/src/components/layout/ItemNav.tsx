@@ -36,7 +36,10 @@ export function ItemNavBotao({
       onClick={() => onSelecionar(item.id)}
       className={cn(
         'relative w-full justify-start gap-3 rounded-lg px-2 text-sm font-medium text-sidebar-foreground/90 hover:bg-sidebar-active/70 hover:text-sidebar-foreground focus-visible:ring-sidebar-indicator/60 dark:hover:bg-sidebar-active/70',
-        gaveta ? 'h-11' : 'h-9',
+        // `md:` repete a altura porque o `Button` traz `md:h-10` na base: sem
+        // ele, a barra ficava com 40 px (plano: 36) e a gaveta com 40 px entre
+        // 768 e 1023 px (plano: 44).
+        gaveta ? 'h-11 md:h-11' : 'h-9 md:h-9',
         recolhida && 'justify-center px-0',
         ativo &&
           'bg-sidebar-active font-semibold text-sidebar-foreground hover:bg-sidebar-active dark:hover:bg-sidebar-active',

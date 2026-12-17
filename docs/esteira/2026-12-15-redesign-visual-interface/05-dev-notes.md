@@ -678,3 +678,102 @@ Passo manual da F8.5 (copiar `wiki-v2/*.png` sobre `docs/wiki/images/`, apagar o
 - **`npm test` (G1)** — não rodado por regra do orquestrador; é o primeiro item do testador.
 - **M1, M2, M6, M11 e C1, C3, C5, C6, C7, C8, C9** — verificações de navegador/independentes, com o testador e o super-testador.
 - **Nenhum serviço precisa ser reiniciado:** o build já gravou o SPA em `backend/public/spa` (arquivos estáticos); basta recarregar o navegador. Se o backend servir com cache de longa duração, um refresh forçado resolve.
+
+## Correções menores (S1, S3, S5, B1, B2)
+
+Feitas na branch `fix/redesign-bugs-menores`, depois do merge do PR #59, seguindo `07-correcoes-menores.md`. Nenhum commit, push ou reinício de serviço; backend, `docs/wiki`, `docs/CHANGELOG.md`, `docs/04-api/openapi.yaml`, `ADR-0035` e `docs/esteira/2026-12-15-ajustes-2-23/` não foram tocados.
+
+### Arquivos alterados (todos em `frontend/src/`)
+
+| Arquivo | Mudança |
+| --- | --- |
+| `components/layout/PaletaComandos.tsx` | **S1** — não devolve o foco ao botão de busca quando a paleta fechou por escolha de tela. |
+| `components/layout/ItemNav.tsx` | **B1** — altura do item: 36 px na barra lateral (`h-9 md:h-9`) e 44 px na gaveta (`h-11 md:h-11`). |
+| `components/layout/Cabecalho.tsx` | **B2** — botão de menu, busca e avatar com 44 px abaixo de 1024 px; busca e seletor "Atuando como" com 40 px no desktop; **S3** no anel do seletor da gaveta. |
+| `components/ui/button.tsx` | **S3** — anel de foco sólido (`focus-visible:ring-ring`, sem `/50`); a variante `destructive` mantém o anel destrutivo. |
+| `components/ui/badge.tsx` | **S3** — anel de foco sólido. |
+| `components/ui/input.tsx` | **S3** — anel de foco sólido (o `ring-destructive/20` e `/40` de `aria-invalid` continua: não é anel de foco). |
+| `components/ui/textarea.tsx` | **S3** — anel de foco sólido. |
+| `components/ui/select.tsx` | **S3** — anel de foco sólido no `SelectTrigger`. |
+| `components/ui/tabs.tsx` | **S3** — anel de foco sólido no `TabsTrigger`. |
+| `pages/Inicio.tsx` | **S3** — cartão-atalho de acessibilidade com anel sólido. |
+| `pages/Presenca.tsx` | **S3** — linha de candidato (botão) com anel sólido. |
+| `components/StatusBadge.tsx` | **S5** — mapeia `sem_escala` (outline), `abaixo_do_minimo` (warning) e `aguardando_aprovacao` (info). |
+| `components/StatusBadge.test.tsx` | **S5** — três estados no `ESTADOS` e teste de variante por estado. |
+| `components/layout/AppShell.test.tsx` | **S1** — teste de integração do foco no `h1` após escolher tela na paleta; **B1** — asserção das classes da gaveta (`h-11`, `md:h-11`). |
+| `teste/contraste.test.ts` | **S3** — par `ring` sobre `card` e varredura que barra `focus-visible:ring-ring/`. |
+
+### O que foi feito, por item
+
+- **S1.** `PaletaComandos` ganhou um `useRef` `navegou`, zerado a cada abertura e marcado em `irPara()`. No `onCloseAutoFocus` do `DialogContent`, quando `navegou` é verdadeiro o evento recebe `preventDefault()` e o foco não volta para o gatilho; o `useEffect([tela])` do `AppShell` então deixa o foco no `h1` `sr-only` do título. Fechar com Esc (sem escolher) continua devolvendo o foco ao botão de busca, como antes.
+- **S3.** Todos os anéis de foco com alfa (`ring-ring/50`, `ring-sidebar-indicator/50`) passaram a usar o token sólido. Com `--ring` sólido o contraste medido é ≈ 8,36:1 sobre `--background` no claro e ≈ 8,31:1 no escuro, bem acima dos 3:1 de indicador de foco; o novo par `ring sobre card` cobre o caso do cartão. A varredura em `contraste.test.ts` lê os fontes e falha se qualquer `focus-visible:ring-ring/` voltar a aparecer.
+- **S5.** Os três estados entraram em `SELOS` com tons distintos e ícones já importados: "Sem escala" (outline), "Abaixo do mínimo" (warning) e "Aguardando aprovação" (info). O texto exibido continua vindo de `SITUACOES` quando a tela passa `children`, então a lista de escalas não mudou de rótulo; o teste confere a variante de cada estado (e de `aprovada`, como âncora).
+- **B1.** O `Button` traz `md:h-10` na base e o `twMerge` não o derruba com `h-9` (variantes diferentes), por isso o item repete a altura com `md:`. Resultado: 36 px na barra lateral no desktop e 44 px na gaveta entre 768 e 1023 px, sem mexer em `ListaNav` (funções de dados) nem no `AppShell`. As alturas não aumentaram em relação ao plano, então o menu continua sem barra de rolagem no estado inicial.
+- **B2.** No cabeçalho: gatilho da gaveta, botão de busca e avatar com 44 px abaixo de 1024 px (`size-11` / `h-11`); botão de busca com 40 px a partir de 1024 px (`h-11 lg:h-10`); seletor de contexto do topo (`size="default"`) com 40 px (só é renderizado a partir de 1024 px). Ver a "Rodada 2" abaixo: o breakpoint da busca passou de `md:h-10` para `lg:h-10`.
+
+### Desvios e decisões
+
+- **Anéis `/60` da barra lateral não foram tocados** (`ItemNav`, `GrupoNav`, `BarraLateral`, `MenuConta`): o pedido citava os `/50`, e os `/60` já passam de 3:1 (medidos 3,31:1 e 4,17:1 pelo super-testador). O único `/50` da barra lateral (seletor da gaveta) virou sólido.
+- **Botões `size="sm"` das linhas de tabela não foram alterados:** não houve medição que os apontasse como defeito e mexer neles arriscaria comprimir as linhas densas; o mínimo de 24 px da WCAG 2.5.8 já é atendido.
+- **`SelectTrigger` da gaveta continua com 40 px entre 768 e 1023 px:** o `md:h-11` simples não vence o `md:data-[size=default]:h-10` do componente (especificidade de seletor de atributo) sem gambiarra. O defeito medido do B2 era o seletor do topo no desktop, que agora tem 40 px.
+- Nenhuma variável de ambiente, migração ou passo manual novo. A seção de resultado em `06-test-report.md` citada no plano fica a cargo do testador/orquestrador — não editei o arquivo do testador.
+
+### Comandos e resultados (rodados em `frontend/`)
+
+| Comando | Resultado |
+| --- | --- |
+| `npx tsc -b` | exit 0. |
+| `npx oxlint` | exit 0; 18 avisos `react(set-state-in-effect)` / `only-export-components` pré-existentes, nenhum nos arquivos alterados. |
+| `npx vitest run src/components/layout src/components/StatusBadge.test.tsx src/teste/contraste.test.ts` | 5 arquivos, 166 testes, todos verdes — inclui o teste de foco do S1, o de variante do S5 e o par/varredura do S3. |
+| `npx vitest run src/pages/Escalas.test.tsx src/pages/Inicio.test.tsx src/pages/Presenca.test.tsx src/pages/Sessoes.test.tsx` | 4 arquivos, 65 testes, todos verdes (`MinhasEscalas.test.tsx` não existe). |
+
+Não rodados, por regra: suíte completa (`npm test`), `vite build` e verificação em navegador (as capturas e medições de contraste em tela continuam com o testador/super-testador).
+
+### Rodada 2
+
+Correções dos dois pontos levantados pelo testador na validação de 2026-12-16 (seção "Correções menores - validação" de `06-test-report.md`). Mesma branch `fix/redesign-bugs-menores`, sem commit, push ou reinício de serviço; backend e a frente 2.24 de Escalas não foram tocados.
+
+#### B-nova-1 (S1 residual): escolher na paleta a tela já ativa deixava o foco no `BODY`
+
+- **Causa.** `irPara()` marcava `navegou` sempre, então o `onCloseAutoFocus` cancelava o retorno de foco. Quando a tela escolhida era a atual, `tela` não mudava, o `useEffect([tela])` do `AppShell` não refocava o `h1` e o foco caía no `BODY`.
+- **Correção (opção de menor escopo).** `PaletaComandos` recebeu a prop `telaAtual: IdTela` e `irPara()` passou a marcar `navegou` só quando `tela !== telaAtual`. Escolher a tela atual mantém o retorno de foco padrão à origem (o botão "Buscar"); escolher outra tela continua entregando o foco ao título, como no S1.
+- **Arquivos.** `components/layout/PaletaComandos.tsx` (prop nova e condição em `irPara`), `components/layout/AppShell.tsx` (passa `telaAtual={tela}`), `components/layout/PaletaComandos.test.tsx` (helper passa `telaAtual`, com `'inicio'` como padrão).
+- **Teste novo.** `components/layout/AppShell.test.tsx`: "escolher na paleta a tela que já está ativa não deixa o foco no body (S1 residual)" — abre pelo botão "Buscar", digita "Início", Enter, e confere que o diálogo fecha, que `document.activeElement` não é o `body` e que o foco volta ao botão "Buscar". Os testes existentes de S1 (foco no `h1` ao trocar de tela) e de `Esc` (foco de volta ao gatilho) seguem passando.
+
+#### Desvio B2: botão "Buscar" com 40 px entre 768 e 1023 px
+
+- **Causa.** O botão usava `h-11 md:h-10`: 44 px até 767 px e 40 px a partir de 768 px, abaixo do alvo de 44 px abaixo de 1024 px.
+- **Correção.** Breakpoint trocado para `h-11 lg:h-10`: 44 px abaixo de 1024 px e 40 px a partir de 1024 px. Era a única classe de altura `md:` do cabeçalho; o restante (`size-11` do menu/avatar, `hidden md:flex` e `size="default"` do seletor do topo, que só renderiza em `desktop`) não precisou mudar. Arquivo: `components/layout/Cabecalho.tsx`.
+- **Nota ajustada.** O item B2 acima foi corrigido para citar `h-11 lg:h-10`.
+
+#### Comandos e resultados (Rodada 2, em `frontend/`)
+
+| Comando | Resultado |
+| --- | --- |
+| `npx tsc -b` | exit 0. |
+| `npx oxlint` | exit 0; só os avisos `react(set-state-in-effect)` / `only-export-components` pré-existentes, nenhum nos arquivos alterados. |
+| `npx vitest run src/components/layout src/components/StatusBadge.test.tsx src/teste/contraste.test.ts` | 5 arquivos, 167 testes, todos verdes (era 166; +1 do teste novo do S1 residual). |
+
+Nada pendente. Não rodei suíte completa nem `vite build`, por regra.
+
+### Rodada 3
+
+Correção do resíduo B-nova-2 apontado na "Rodada 2 - validação" de `06-test-report.md`. Mesma branch `fix/redesign-bugs-menores`, sem commit, push ou reinício de serviço; backend e os arquivos da frente 2.24 (wiki, CHANGELOG, OpenAPI, `ADR-0035`, `docs/esteira/2026-12-15-ajustes-2-23`) não foram tocados.
+
+#### B-nova-2: Ctrl+K sem elemento focado, escolher a tela ativa, deixava o foco no `BODY`
+
+- **Causa.** Com a página recém-carregada o `activeElement` é o `body`; na abertura da paleta `origemFoco` fica `null` (o `body` é ignorado de propósito). Ao escolher a tela já ativa, `navegou` é falso, então o `onCloseAutoFocus` não cancela o fechamento, mas também não tem origem para onde devolver o foco — e, sem navegação, o `useEffect([tela])` do `AppShell` não refoca o `h1`. Resultado: foco no `body` (WCAG 2.4.3).
+- **Correção (menor escopo).** `PaletaComandos` ganhou a prop opcional `focoReserva?: RefObject<HTMLElement | null>`; no `onCloseAutoFocus`, quando a origem está ausente ou fora do documento (`isConnected` falso), o foco vai para esse destino reserva. O `AppShell` passa o `tituloRef` que já existia (o `h1` `sr-only` da tela, mesmo destino do foco ao trocar de tela). Com origem válida (botão "Buscar", `h1` após navegar) nada muda; com navegação para outra tela o `preventDefault` do caminho existente continua valendo. Esc, tela ativa a partir do Buscar, ação de tema e navegação real seguem com o comportamento validado.
+- **Segurança/estado.** Sem mudança de dados, API, regra ou acessibilidade estrutural; apenas destino de foco.
+- **Arquivos.** `components/layout/PaletaComandos.tsx` (prop `focoReserva` e fallback no `onCloseAutoFocus`), `components/layout/AppShell.tsx` (passa `focoReserva={tituloRef}`), `components/layout/AppShell.test.tsx` (teste novo).
+- **Teste novo.** `components/layout/AppShell.test.tsx`: "Ctrl+K sem foco anterior e a tela ativa não deixa o foco no body (B-nova-2)" — confere que o `activeElement` é o `body` antes de abrir, abre a paleta pelo atalho (sem clique), digita "Início", Enter, e verifica que o diálogo fecha, que o foco não é o `body` e que está no `h1`.
+
+#### Comandos e resultados (Rodada 3, em `frontend/`)
+
+| Comando | Resultado |
+| --- | --- |
+| `npx tsc -b` | exit 0. |
+| `npx oxlint` | exit 0; só os avisos `react(set-state-in-effect)` / `only-export-components` pré-existentes, nenhum nos arquivos alterados. |
+| `npx vitest run src/components/layout src/components/StatusBadge.test.tsx src/teste/contraste.test.ts` | 5 arquivos, 168 testes, todos verdes (era 167; +1 do teste novo do B-nova-2). |
+
+Nada pendente. Não rodei suíte completa nem `vite build`, por regra; a verificação em Chrome real fica com o testador.
