@@ -35,7 +35,8 @@ Menu **Participantes → Meus dependentes**.
 ![Meus dependentes](images/13-dependentes-responsavel.png)
 
 Aqui ficam as crianças vinculadas. Para cada uma você acompanha a **frequência** (presenças
-registradas nas sessões) e os dados do cadastro.
+registradas nas sessões) e os dados do cadastro. No celular, cada criança aparece em um cartão, com
+o botão **Histórico** para abrir a frequência.
 
 Quando uma criança está para fazer 12 anos, aparece o aviso:
 

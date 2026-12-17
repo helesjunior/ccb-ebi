@@ -2,6 +2,20 @@
 
 Formato: versão, data, autor e mudanças. Itens mais recentes primeiro.
 
+## 2.24 — em desenvolvimento (15/12/2026)
+
+Redesign visual e de usabilidade do portal, sem mudança de comportamento, API ou regra de negócio (ADR-0036).
+
+- **Identidade visual e design system (ADR-0036):** paleta índigo profundo com ouro discreto, fontes Lexend (títulos) e Source Sans 3 (corpo) empacotadas localmente, tokens de cor/tipografia/medida em `index.css` (claro e escuro) e novo símbolo do EBI em `Marca.tsx`. Nenhuma tela usa cor bruta: trocar a paleta é editar os tokens.
+- **Casca do portal:** barra lateral índigo fixa no desktop e gaveta no celular/tablet, cabeçalho com o título da tela e o botão de tema, link "Pular para o conteúdo", alvos de 44 px, foco visível e menu da conta com "Sair" em destaque destrutivo.
+- **Login e aceite de convite:** layout de marca em duas colunas, campos com rótulo e ajuda, botão mostrar/ocultar senha e botões com estado de carregamento; ids, textos e o fluxo de verificação em duas etapas continuam os mesmos.
+- **Início:** saudação com os papéis, aniversários e pendências de escala em cartões de número (mesmos `data-testid`), atalhos como cartões interativos e alerta de segurança destacado.
+- **Participantes, dependentes e vínculos:** as telas do módulo passam a usar o mesmo cabeçalho com descrição, cartões de seção e formulários com rótulo e ajuda. Meus dependentes e Vínculos mostram **cartões no celular** (a tabela continua no computador), com a situação em selo; busca, cadastro, cadastro assistido, exceção inclusiva e mesclagem mantêm campos, textos, `data-testid` e regras.
+- **Sessões, presença e escalas:** cabeçalho de página com descrição, filtros em cartão de seção e tabelas com esqueleto de carregamento e estado vazio; no celular, as tabelas largas viram cartões (Relatórios mantém a tabela em região rolável com aviso). A agenda, a presença e a escala mantêm todas as ações e a lógica de estados; cancelar, encerrar e corrigir sessão seguem em diálogo de confirmação com motivo obrigatório, com o botão de cancelamento em destaque destrutivo.
+- **Administração e conta:** Equipe, Auditoria, Meu perfil, Dispositivos e Privacidade recebem o mesmo padrão de página, com filtros recolhíveis no celular, selos de papel e confirmação nas ações sensíveis (revogar dispositivo, renovar MFA, cancelar convite, mesclar cadastro, desfazer escala, recusar termo).
+- **Acessibilidade conferida:** varredura com axe nas 22 telas alcançáveis (claro e escuro) sem violação WCAG 2.0/2.1/2.2 A/AA, teste de contraste dos tokens (64 pares) e ordem de tabulação iniciando no link "Pular para o conteúdo". O aceite de convite não é alcançável sem token válido e fica para a conferência manual.
+- **Wiki:** as imagens das páginas do wiki foram recapturadas com os dados de demonstração, mantendo nomes e numeração.
+
 ## 2.23 - 14/12/2026
 
 Dívidas da 2.22: desfazer e copiar escala, pendências de escala no Início, vínculo pedido pelo responsável e a saída da rota individual de contingência.
@@ -11,6 +25,7 @@ Dívidas da 2.22: desfazer e copiar escala, pendências de escala no Início, v�
 - **Pendências de escala no Início (RF-07):** `GET /me/schedule-pendencies` devolve os contadores da janela de hoje a hoje+30 (fuso `America/Sao_Paulo`): escalas a aprovar, trocas a decidir, ofertas a escolher, sessões sem escala, confirmações pendentes e vagas abertas para mim. Cada contador usa a mesma regra da ação que ele leva, e os de gestão só são calculados com `X-Acting-Scope` de escopo EBI ou igreja. O cartão do Início não bloqueia a tela quando a chamada falha.
 - **Vínculo pedido pelo responsável (PR #52, RF-03):** o responsável pede o vínculo com a criança em **Vínculos → Pedir vínculo**, por matrícula e data de nascimento (as duas precisam bater), ou cadastra a criança que ainda não tem cadastro. A resposta é sempre "Pedido enviado" e a coordenação aprova; na aprovação, ela escolhe qual vínculo sem conta o responsável assume. Limite de 10 pedidos por hora por conta e 5 por hora por matrícula (`429` com `Retry-After`); pedido repetido em aberto responde `409`. O Cadastro assistido sai do menu do responsável, e `POST /participants/assisted` passa a recusá-lo (`403`), continuando aceito para a coordenação.
 - **Quebras de contrato:** `POST /sessions/{id}/contingency-attendance` deixa de existir (404). A lista em papel é lançada só pelo lote, `POST /sessions/{id}/contingency-attendance/batch`, que já era o usado pela tela; o OpenAPI, o catálogo de endpoints e o cliente gerado perdem a rota individual.
+- **Ajustes (15/12/2026):** as pendências passam a contar a janela em **dias locais de cada EBI** (fuso da igreja, nunca fixo em Brasília) — inclusive `vagas_abertas_para_mim`; `sessoes_sem_escala` mostra à coordenadora só as sessões das equipes em que ela é a dona vigente hoje (chefia e `adm_igreja` seguem vendo tudo); `ofertas_a_escolher` conta **uma vez por escala**, mesmo com várias ofertas para a mesma vaga; copiar escala tolera a corrida de vínculo — quem perde a vigência entre o pré-filtro e a revalidação vai para `ignorados` em vez de derrubar a cópia com `422`; e a mensagem de `409 sessao_em_estado_invalido` foi corrigida (estava com UTF-8 corrompido). Sem nova versão e sem migração.
 - **Fora desta versão:** notificação externa da equipe e da chefia (E12); indicador de "nova atividade"; mesclar presenças; restringir a presença da contingência ao território; seletor de igreja no formulário de correção; conflito de horário sem bloqueio na vaga; transferir a dona da escala; coordenadora falta com a sessão aberta; reforço da escala depois do encerramento.
 
 ## 2.22 - 27/11/2026

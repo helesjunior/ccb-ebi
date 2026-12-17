@@ -30,7 +30,7 @@ um **código de recuperação** ou peça ao administrador para redefinir a verif
 ## 3. Conferir quem você é
 
 Depois de entrar, a barra lateral mostra no rodapé o seu nome e o e-mail logado, e a unidade em
-que você está atuando.
+que você está atuando. No celular e no tablet, toque no botão de menu no topo para abrir a barra.
 
 ![Rodapé da barra lateral com nome, e-mail e contexto](images/10-inicio-auxiliar.png)
 
@@ -47,7 +47,8 @@ recusado.
 ## 5. Conhecer a tela inicial
 
 A **Início** reúne atalhos para tudo o que o seu perfil pode usar. Os cartões já são os títulos
-das telas — clique em qualquer um para ir direto.
+das telas — clique em qualquer um para ir direto. Acima deles ficam os números que pedem atenção:
+as pendências de escala e, para a coordenação, quem faz 12 anos nos próximos 30 dias.
 
 ![Tela inicial do auxiliar](images/10-inicio-auxiliar.png)
 
