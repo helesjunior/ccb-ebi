@@ -68,5 +68,6 @@ Duas listas: **decisões em aberto** (D-nn), que precisam de aprovação da CCB,
 | [ADR-0033](ADR-0033-coordenadora-chefe-e-regras-da-escala.md) | Coordenadora chefe e regras da escala (Etapa 7, E07) | aceito |
 | [ADR-0034](ADR-0034-equipes-da-coordenadora-e-vaga-de-escala.md) | Equipe da coordenadora e vaga de escala (Etapa 7, E07) | aceito |
 | [ADR-0035](ADR-0035-desfazer-escala-pendencias-e-copia.md) | Desfazer escala, pendências no Início e cópia de escala (Dívidas da 2.22, RF-07) | aceito |
+| [ADR-0036](ADR-0036-identidade-visual-e-design-system.md) | Identidade visual e design system do portal | aceito |
 
 Para criar um ADR, copie o [modelo](ADR-0001-registro-de-decisoes.md#modelo) e use o próximo número.

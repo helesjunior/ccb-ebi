@@ -3,6 +3,9 @@
 O menu tem quatro grupos. A tabela mostra **quem enxerga cada tela**; quem não tem a função não
 vê o item — e, mesmo com o endereço da tela, o servidor recusa a ação.
 
+No computador, o menu fica sempre visível na barra lateral; no celular e no tablet, ele abre pelo
+botão de menu no topo. O rodapé da barra lateral mostra a conta e o contexto de atuação.
+
 | Grupo | Tela | Para que serve | Quem enxerga |
 |---|---|---|---|
 | Geral | **Início** | Visão geral e atalhos | Todos |
@@ -30,12 +33,14 @@ em [Escalas](Escalas): a chefe aprova a escala e decide as trocas.
 
 ### Início
 
-Cartões de atalho, na ordem em que as pessoas costumam trabalhar. O rodapé da lateral mostra a
-conta e o contexto de atuação.
+A saudação traz o seu nome e as suas funções; abaixo ficam os cartões de número e os atalhos, na
+ordem em que as pessoas costumam trabalhar. O rodapé da lateral mostra a conta e o contexto de
+atuação.
 
 O cartão **Pendências de escalas** mostra o que espera por você nos próximos 30 dias e leva direto
-à tela de cada pendência; veja [Escalas](Escalas). Para a coordenação, o bloco **Fazem 12 anos nos
+à tela de cada pendência; veja [Escalas](Escalas). Para a coordenação, o cartão **Fazem 12 anos nos
 próximos 30 dias** avisa quem vai precisar de exceção; veja [Exceção inclusiva](Excecao-inclusiva).
+Os atalhos são os mesmos itens do menu, já filtrados pela sua função.
 
 ![Início](images/02-inicio-chefe.png)
 
@@ -43,6 +48,9 @@ próximos 30 dias** avisa quem vai precisar de exceção; veja [Exceção inclus
 
 As crianças ligadas à sua conta, com a frequência e os dados do cadastro. Quando uma delas está
 para fazer 12 anos, aparece um aviso para pedir a exceção à coordenação do EBI.
+
+No celular, cada criança aparece em um cartão com os dados e o botão **Histórico**; no computador,
+a mesma lista fica em tabela.
 
 ![Meus dependentes](images/13-dependentes-responsavel.png)
 
@@ -127,7 +135,8 @@ Usuários com acesso no escopo e formulário de convite por e-mail.
 ### Vínculos
 
 Pedidos de vínculo entre responsável e participante, com aprovação, recusa e pedido de documento.
-O responsável pede na aba **Pedir vínculo**, pela matrícula ou cadastrando a criança.
+O responsável pede na aba **Pedir vínculo**, pela matrícula ou cadastrando a criança. Cada pedido
+tem a situação em selo; no celular, os pedidos aparecem em cartões.
 
 ![Vínculos](images/23-vinculos.png)
 
