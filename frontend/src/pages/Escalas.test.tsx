@@ -230,6 +230,25 @@ describe('tela de escalas', () => {
     expect(screen.queryByRole('button', { name: /^aprovar$/i })).not.toBeInTheDocument()
   })
 
+  it('Aprovar so aparece para a chefe', async () => {
+    responderResumo('aguardando_aprovacao')
+    post.mockResolvedValue({ ok: true })
+    render(<Escalas contexto={contexto} papeis={['coordenadora_chefe']} />)
+    expect(await screen.findByText('Aguardando aprovação')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /detalhe/i }))
+    await screen.findByText('Ana')
+    expect(await screen.findByRole('button', { name: /^aprovar$/i })).toBeInTheDocument()
+  })
+
+  it('a coordenadora ve o botao de criar a escala numa sessao sem escala', async () => {
+    // Reproduz o relato: "entrei em Escalas e nao aparecem botoes" — a
+    // coordenadora tem escala.gerenciar e precisa conseguir montar a escala.
+    responderResumo('sem_escala')
+    render(<Escalas contexto={contexto} papeis={['coordenadora']} />)
+    fireEvent.click(await screen.findByRole('button', { name: /montar/i }))
+    expect(await screen.findByRole('button', { name: /criar escala/i })).toBeInTheDocument()
+  })
+
   it('a chefe aprova pelo detalhe', async () => {
     responderResumo('aguardando_aprovacao')
     post.mockResolvedValue({ data: { escala: detalhe({ status: 'aprovada', situacao: 'aprovada' }) } })
