@@ -76,6 +76,9 @@ class AutorizacaoEscala
             // Membros da escala entram por excecao de propriedade, sem
             // `escala.ler`: o que eles veem da vaga muda com isso.
             temEscalaLer: $this->autorizar->permite($contexto, Operacoes::ESCALA_LER, 'ebi', $ebiId),
+            // Alcance territorial para a conducao: a supervisao so transfere
+            // dentro do que alcanca com `escala.gerenciar` (spec §5).
+            alcanca: $this->autorizar->permite($contexto, Operacoes::ESCALA_GERENCIAR, 'ebi', $ebiId),
         );
     }
 

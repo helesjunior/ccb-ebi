@@ -2,6 +2,18 @@
 
 Formato: versão, data, autor e mudanças. Itens mais recentes primeiro.
 
+## 2.25 — 17/12/2026
+
+Continuidade da escala: transferir a condução de uma escala ou de uma equipe quando a coordenadora falta (dívidas (a) e (c) da 2.20, ADR-0037).
+
+- **Dona da escala (RF-07, ADR-0037):** `escala` ganha `dona_id`, que nasce da dona da equipe na criação e passa a ser a fonte de verdade da condução — inclusive depois de uma transferência. `Escala` e `EscalaResumo` expõem `dona_id`/`dona_nome`, e as flags `pode_transferir_conducao`/`pode_assumir_conducao` dizem à tela o que oferecer.
+- **Transferir a condução da escala:** `POST /schedules/{id}/transfer-owner` (`escala.gerenciar`), com `coordenadora_id` e `motivo` (`falta_na_sessao`, `afastamento`, `redistribuicao`, `outro`; padrão `outro`). A dona ou a supervisão da subárvore transfere para qualquer coordenadora vigente do EBI; qualquer outra coordenadora só assume **para si** (`422 so_pode_assumir_para_si`, `403 nao_e_coordenadora_do_ebi`). O membro da dona antiga vira `substituido`, suas trocas pendentes são canceladas, a nova dona entra como `coordenadora` confirmada (`substitui_membro_id`), a oferta pendente dela é descartada e a auditoria grava `escala.dona_transferida` sem nomes. A **aprovação é mantida**; o status só volta a `prevista` quando a equipe mínima estava satisfeita e deixou de estar, pela mesma rotina das demais alterações. Escala encerrada ou cancelada responde `409` e guarda a dona histórica; sem alteração, `422 nada_a_transferir`; pessoa sem vínculo na data, `422 coordenadora_invalida`; auxiliar já escalada, `422 membro_ja_escalado`.
+- **Transferir a condução da equipe:** `POST /equipes/{id}/transfer-owner` (`equipe.gerenciar`) troca `equipe.coordenadora_id` e alcança, na mesma transação, as escalas futuras da equipe em que a nova dona já era coordenadora. Escalas encerradas/canceladas e as que ela não pode conduzir voltam em `escalas_ignoradas` (`coordenadora_invalida`, `membro_ja_escalado`), sem derrubar o lote; a resposta traz `equipe`, `escalas_atualizadas` e `escalas_ignoradas` (a tela lista as ignoradas com o motivo). Quem já conduz outra equipe do EBI responde `409 equipe_existente`; a auditoria grava `equipe.dona_transferida`. `Equipe` e `EquipeResumo` expõem `pode_transferir`/`pode_assumir`.
+- **Cópia pela equipe:** copiar escala passa a colocar a dona da equipe na cópia **uma única vez, como coordenadora** e não copia a substituta que era coordenadora na origem — evita `422 membro_ja_escalado` quando a nova dona era auxiliar na origem. Copiar continua aceito para a dona da equipe e para a supervisão.
+- **Tela:** a página Escalas mostra a coluna "Dona" e a ação "Transferir condução" (ou "Assumir condução") com escolha da coordenadora e do motivo; a página Equipes de escala ganha "Transferir equipe"/"Assumir equipe" e o alerta das escalas ignoradas. As ações só aparecem com as flags da API.
+- **Quebras de contrato e migração:** rotas novas no OpenAPI e no cliente gerado; campos novos nas respostas de escala e equipe (aditivos). A coluna `dona_id` entra na migration existente de escalas — sem produção, o ambiente é refeito com `migrate:fresh --seed`; não há migration de dados nem operação nova de gate.
+- **Fora desta versão:** avisar a equipe e a nova dona da transferência (E12); limite de trocas de condução; sugestão automática de substituta.
+
 ## 2.24 — em desenvolvimento (15/12/2026)
 
 Redesign visual e de usabilidade do portal, sem mudança de comportamento, API ou regra de negócio (ADR-0036).

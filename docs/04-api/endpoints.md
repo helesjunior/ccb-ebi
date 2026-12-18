@@ -84,14 +84,16 @@ Proposta inicial, prefixo `/api/v1`. Rotas marcadas *novo* não existiam na vers
 | POST | `/attendance/{id}/reversal` | Estornar presença *novo* (`no OpenAPI`) | RF-08 |
 | GET | `/ebis/{id}/team` | Equipe do EBI para a escala *novo (E07)* (`no OpenAPI`) | RF-07 |
 | GET/POST | `/ebis/{id}/equipes` | Equipes de escala do EBI e criacao da equipe de uma coordenadora *novo (E07, evolucao)* (`no OpenAPI`) | RF-07 |
-| GET | `/equipes/{id}` | Detalhe da equipe da coordenadora *novo (E07, evolucao)* (`no OpenAPI`) | RF-07 |
+| GET | `/equipes/{id}` | Detalhe da equipe da coordenadora (com `pode_transferir`, `pode_assumir`) *novo (E07, evolucao)* (`no OpenAPI`) | RF-07 |
 | POST | `/equipes/{id}/members` | Incluir auxiliar na equipe da coordenadora *novo (E07, evolucao)* (`no OpenAPI`) | RF-07 |
 | DELETE | `/equipes/{id}/members/{usuarioId}` | Retirar auxiliar da equipe da coordenadora *novo (E07, evolucao)* (`no OpenAPI`) | RF-07 |
+| POST | `/equipes/{id}/transfer-owner` | Transferir a conducao da equipe e das escalas futuras para outra coordenadora, com as escalas ignoradas e o motivo *novo (2.25)* (`no OpenAPI`) | RF-07 |
 | GET | `/ebis/{id}/schedules` | Consultar escala (era `/roster`) *novo (E07)* (`no OpenAPI`) | RF-07 |
 | POST | `/sessions/{id}/schedules` | Criar escala, a partir da equipe da coordenadora (`equipe_id` obrigatório) *novo (E07)* (`no OpenAPI`) | RF-07 |
-| GET/PATCH | `/schedules/{id}` | Detalhe (com `equipe`, `pode_gerir`, `pode_escolher_oferta`) e estimativa da escala *novo (E07)* (`no OpenAPI`) | RF-07 |
+| GET/PATCH | `/schedules/{id}` | Detalhe (com `equipe`, `dona`, `pode_gerir`, `pode_escolher_oferta`, `pode_transferir_conducao`, `pode_assumir_conducao`) e estimativa da escala *novo (E07)* (`no OpenAPI`) | RF-07 |
 | DELETE | `/schedules/{id}` | Desfazer a escala de uma sessão prevista ou aberta *novo (2.23)* (`no OpenAPI`) | RF-07 |
 | POST | `/schedules/{id}/copy` | Copiar a escala de uma sessão para outra sessão do mesmo EBI *novo (2.23)* (`no OpenAPI`) | RF-07 |
+| POST | `/schedules/{id}/transfer-owner` | Transferir a conducao da escala para outra coordenadora (ou assumir para si), com motivo *novo (2.25)* (`no OpenAPI`) | RF-07 |
 | POST | `/schedules/{id}/members` | Incluir membro na escala *novo (E07)* (`no OpenAPI`) | RF-07 |
 | PATCH/DELETE | `/schedule-members/{id}` | Mudar funcao e retirar membro *novo (E07)* (`no OpenAPI`) | RF-07 |
 | POST | `/schedules/{id}/approve` | Aprovação pela coordenadora chefe (sem chefe, `adm_igreja`) *novo (E07)* (`no OpenAPI`) | RF-07 |

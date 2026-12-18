@@ -2458,6 +2458,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/equipes/{id}/transfer-owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Passar a condução da equipe para outra coordenadora
+         * @description Continuidade da equipe (ADR-0037). Exige `equipe.gerenciar`. Quem pode transferir: a dona da equipe atuando como coordenação com vínculo vigente hoje, a `coordenadora_chefe` ou o `adm_igreja` que alcança o EBI (403 `nao_e_coordenadora_do_ebi`). O destino precisa ser coordenadora vigente hoje no mesmo EBI (422 `coordenadora_invalida`), diferente da atual (422 `nada_a_transferir`) e sem equipe no EBI (409 `equipe_existente`, sem fundir equipes). Troca a dona e, na mesma transação, a condução das escalas `prevista`/`aberta` da equipe que ainda eram da dona antiga: a atual sai e a nova entra confirmada, sem mexer em quem é auxiliar; a aprovação é mantida (o status só volta a `prevista` se a equipe mínima deixar de ser atingida). Escalas que a nova dona não pode assumir ficam com a dona antiga e voltam em `escalas_ignoradas` com o motivo. A nova dona é retirada do quadro de membros da equipe. Registra `equipe.dona_transferida`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Contexto de atuação no formato `papel=<codigo>;escopo=<tipo>:<id>` (RN-11). Obrigatório quando o usuário acumula vínculos; o servidor revalida contra os vínculos vigentes (nunca é aceito sem revalidação). */
+                    "X-Acting-Scope"?: components["parameters"]["XActingScope"];
+                    "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TransferirDonaInput"];
+                };
+            };
+            responses: {
+                /** @description Equipe transferida */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TransferirEquipeResultado"];
+                    };
+                };
+                401: components["responses"]["Problem"];
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ebis/{id}/schedules": {
         parameters: {
             query?: never;
@@ -2694,7 +2748,7 @@ export interface paths {
         put?: never;
         /**
          * Copiar a escala para outra sessão do mesmo EBI
-         * @description `{id}` e a escala de origem. Exige `escala.gerenciar` e a dona da escala, a `coordenadora_chefe` ou o `adm_igreja` do território (403 `nao_e_dona_da_escala`); a origem pode estar em sessao de qualquer status. O destino precisa ser do mesmo EBI (422 `sessao_fora_do_ebi`), estar `prevista` ou `aberta` (409 `sessao_em_estado_invalido`) e nao ter escala (409 `escala_existente`). A escala nova nasce `prevista`, com a mesma equipe e estimativa, e so os membros ativos elegiveis na data do destino; quem nao passa vai em `ignorados` e nao derruba a copia. Nao copia aprovacao, confirmacoes, trocas, vagas nem presenca. Registra `escala.copiada`.
+         * @description `{id}` e a escala de origem. Exige `escala.gerenciar` e a dona atual da equipe da origem — a dona histórica da escala não basta — ou a `coordenadora_chefe`/`adm_igreja` que alcança o EBI (403 `nao_e_dona_da_escala`); a origem pode estar em sessao de qualquer status. O destino precisa ser do mesmo EBI (422 `sessao_fora_do_ebi`), estar `prevista` ou `aberta` (409 `sessao_em_estado_invalido`) e nao ter escala (409 `escala_existente`). A escala nova nasce `prevista`, com a mesma equipe e estimativa, a dona da equipe como `dona_id` e como membro `coordenadora` (uma unica vez, mesmo que na origem ela fosse auxiliar); a substituta que exercia a coordenacao na origem nao e copiada. So os membros ativos elegiveis na data do destino entram; quem nao passa vai em `ignorados` e nao derruba a copia. Nao copia aprovacao, confirmacoes, trocas, vagas nem presenca. Registra `escala.copiada`.
          */
         post: {
             parameters: {
@@ -2722,6 +2776,60 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["CopiarEscalaResultado"];
+                    };
+                };
+                401: components["responses"]["Problem"];
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/schedules/{id}/transfer-owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Passar a condução da escala para outra coordenadora
+         * @description Continuidade da escala (ADR-0037). Exige `escala.gerenciar`. Quem pode transferir: a dona da escala atuando como coordenação com vínculo vigente hoje, a `coordenadora_chefe` ou o `adm_igreja` que alcança o EBI (403 `nao_e_coordenadora_do_ebi`). Qualquer coordenadora vigente hoje no EBI pode assumir para si (403 `so_pode_assumir_para_si` ao indicar outra pessoa); para indicar terceiros é preciso ser a dona ou a supervisão (403 `sem_permissao`). O destino precisa ser coordenadora vigente hoje e na data da sessão (422 `coordenadora_invalida`), diferente da atual (422 `nada_a_transferir`) e não ser auxiliar ativa da escala (422 `membro_ja_escalado`). Só com a sessão `prevista` ou `aberta` (409 `sessao_em_estado_invalido`). A dona atual tem o membro marcado como `substituido` e sai da escala; a nova entra confirmada, sem mexer em quem é auxiliar; a aprovação é mantida (o status só volta a `prevista` se a equipe mínima deixar de ser atingida). Ofertas pendentes das vagas da escala são descartadas. Registra `escala.dona_transferida`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Contexto de atuação no formato `papel=<codigo>;escopo=<tipo>:<id>` (RN-11). Obrigatório quando o usuário acumula vínculos; o servidor revalida contra os vínculos vigentes (nunca é aceito sem revalidação). */
+                    "X-Acting-Scope"?: components["parameters"]["XActingScope"];
+                    "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                };
+                path: {
+                    id: components["parameters"]["SessaoId"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TransferirDonaInput"];
+                };
+            };
+            responses: {
+                /** @description Escala transferida */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EscalaEnvelope"];
                     };
                 };
                 401: components["responses"]["Problem"];
@@ -3091,7 +3199,7 @@ export interface paths {
         };
         /**
          * Pendencias das escalas do usuario
-         * @description Contadores calculados na hora para a janela de hoje ate hoje+30 (datas em `America/Sao_Paulo`). Nao exige Gate de operacao: o recorte e o vinculo do usuario autenticado. Os contadores de gestao (`escalas_a_aprovar`, `trocas_a_decidir`, `ofertas_a_escolher`, `sessoes_sem_escala`) so sao calculados com `X-Acting-Scope` de escopo `ebi` ou `igreja`; sem contexto, ou em `pais`/`global`, vem 0. Os pessoais (`confirmacoes_pendentes`, `vagas_abertas_para_mim`) nao dependem do contexto. Nao devolve nomes nem ids.
+         * @description Contadores calculados na hora para a janela de hoje ate hoje+30, em dias locais da EBI (fuso da igreja da EBI, nao um fuso fixo). Nao exige Gate de operacao: o recorte e o vinculo do usuario autenticado. Os contadores de gestao (`escalas_a_aprovar`, `trocas_a_decidir`, `ofertas_a_escolher`, `sessoes_sem_escala`) so sao calculados com `X-Acting-Scope` de escopo `ebi` ou `igreja`; sem contexto, ou em `pais`/`global`, vem 0. `ofertas_a_escolher` conta uma vez por escala com oferta pendente; `sessoes_sem_escala`, para a coordenadora, so conta as sessoes das equipes em que ela e a dona vigente hoje. Os pessoais (`confirmacoes_pendentes`, `vagas_abertas_para_mim`) nao dependem do contexto. Nao devolve nomes nem ids.
          */
         get: {
             parameters: {
@@ -6031,6 +6139,10 @@ export interface components {
             coordenadora_id?: string;
             coordenadora_nome?: string;
             coordenadora_sem_vinculo?: boolean;
+            /** @description ADR-0037: a dona da equipe (atuando como coordenação, com vínculo vigente hoje) ou a supervisão que alcança o EBI. Calculada com o alcance de `equipe.gerenciar` do leitor. */
+            pode_transferir?: boolean;
+            /** @description ADR-0037: coordenadora vigente hoje no EBI, sem equipe no EBI. A dona atual não assume a própria equipe. */
+            pode_assumir?: boolean;
             membros?: components["schemas"]["MembroDaEquipe"][];
         };
         EquipeResumo: {
@@ -6040,6 +6152,8 @@ export interface components {
             coordenadora_nome?: string;
             coordenadora_sem_vinculo?: boolean;
             quantidade_membros?: number;
+            pode_transferir?: boolean;
+            pode_assumir?: boolean;
         };
         MembroDaEquipe: {
             usuario_id?: string;
@@ -6086,6 +6200,27 @@ export interface components {
                 motivo: "membro_inelegivel";
             }[];
         };
+        TransferirDonaInput: {
+            /** @description ULID da coordenadora que assume a condução (ADR-0037). Precisa ter vínculo vigente hoje no mesmo EBI e, no caso da escala, também na data da sessão. */
+            coordenadora_id: string;
+            /**
+             * @description Motivo da transferência; sem texto livre (privacidade).
+             * @default outro
+             * @enum {string}
+             */
+            motivo: "falta_na_sessao" | "afastamento" | "redistribuicao" | "outro";
+        };
+        TransferirEquipeResultado: {
+            equipe?: components["schemas"]["Equipe"];
+            /** @description Ids das escalas da equipe que passaram para a nova dona. */
+            escalas_atualizadas?: string[];
+            /** @description Escalas da equipe que continuam com a dona antiga porque a nova não pode assumi-las; o `motivo` é o código do problema, nunca texto livre. */
+            escalas_ignoradas?: {
+                escala_id: string;
+                /** @enum {string} */
+                motivo: "coordenadora_invalida" | "membro_ja_escalado";
+            }[];
+        };
         PendenciasEscala: {
             /** Format: date */
             inicio: string;
@@ -6114,6 +6249,10 @@ export interface components {
             sessao_status?: string;
             escala_id?: string | null;
             equipe_id?: string | null;
+            /** @description Dona da escala (ADR-0037); nulo sem escala. */
+            dona_id?: string | null;
+            /** @description Nome da dona da escala; nulo sem escala. */
+            dona_nome?: string | null;
             /** @enum {string} */
             situacao?: "sem_escala" | "cancelada" | "abaixo_do_minimo" | "aguardando_aprovacao" | "aprovada";
             confirmados?: number;
@@ -6151,6 +6290,13 @@ export interface components {
             };
             /** @description Dona da escala (atuando como coordenadora) ou supervisão (`coordenadora_chefe`, `adm_igreja`). */
             pode_gerir?: boolean;
+            /** @description Dona da condução da escala (ADR-0037). */
+            dona_id?: string;
+            dona_nome?: string;
+            /** @description ADR-0037: a dona (atuando como coordenação com vínculo vigente hoje), a `coordenadora_chefe` ou o `adm_igreja` que alcança o EBI, e só com a sessão `prevista`/`aberta`. Calculada com o alcance de `escala.gerenciar` do leitor. */
+            pode_transferir_conducao?: boolean;
+            /** @description ADR-0037: coordenadora vigente hoje no EBI que ainda não é a dona, só com a sessão `prevista`/`aberta`. */
+            pode_assumir_conducao?: boolean;
             /** @description Só a dona escolhe a oferta de uma vaga; a chefia apenas acompanha. */
             pode_escolher_oferta?: boolean;
             /** @description Vagas da escala. A dona e a supervisão recebem os nomes das ofertas; os demais, a contagem e quem foi escolhido. */

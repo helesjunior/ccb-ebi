@@ -17,6 +17,8 @@ final readonly class EscalaVisao
      * @param  bool  $visaoAmpla  leitura interna (apos escrita): todos os nomes
      * @param  ?ContextoDecisao  $contexto  quem le, em primitivos; sem ele os booleanos sao falsos
      * @param  bool  $temEscalaLer  o leitor tem `escala.ler` neste EBI
+     * @param  bool  $alcanca  o leitor alcanca este EBI com `escala.gerenciar`
+     *                         (supervisao so transfere a conducao dentro do territorio)
      */
     public function __construct(
         public ?string $leitorId = null,
@@ -24,6 +26,7 @@ final readonly class EscalaVisao
         public bool $visaoAmpla = false,
         public ?ContextoDecisao $contexto = null,
         public bool $temEscalaLer = false,
+        public bool $alcanca = false,
     ) {}
 
     /** Leitura interna (apos escrita): nomes livres. */

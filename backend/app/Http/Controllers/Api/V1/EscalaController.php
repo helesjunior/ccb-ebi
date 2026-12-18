@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Domain\Escalas\Contracts\ConsultarEscala;
 use App\Domain\Escalas\Contracts\EscalaRef;
 use App\Domain\Escalas\Contracts\EscalaVisao;
+use App\Domain\Escalas\Contracts\GerirDonaEscala;
 use App\Domain\Escalas\Contracts\GerirEscala;
 use App\Domain\Identidade\Support\Operacoes;
 use App\Domain\Sessoes\Contracts\ConsultarSessao;
@@ -12,6 +13,7 @@ use App\Http\Requests\Escalas\AlterarEscalaRequest;
 use App\Http\Requests\Escalas\CopiarEscalaRequest;
 use App\Http\Requests\Escalas\CriarEscalaRequest;
 use App\Http\Requests\Escalas\PresencaEquipeRequest;
+use App\Http\Requests\Escalas\TransferirDonaRequest;
 use App\Http\Support\AutorizacaoEscala;
 use App\Support\ProblemException;
 use Illuminate\Http\JsonResponse;
@@ -28,6 +30,7 @@ class EscalaController
     public function __construct(
         private readonly AutorizacaoEscala $autorizacao,
         private readonly GerirEscala $gerir,
+        private readonly GerirDonaEscala $dona,
         private readonly ConsultarEscala $consulta,
         private readonly ConsultarSessao $sessoes,
     ) {}
@@ -92,13 +95,40 @@ class EscalaController
      */
     public function copy(CopiarEscalaRequest $request, string $id): JsonResponse
     {
-        $this->autorizarGerenciar($request, $id);
-        $resultado = $this->gerir->copiar($id, (string) $request->validated('sessao_id'), $this->autorizacao->contexto($request), $this->autorId($request));
+        $referencia = $this->autorizarGerenciar($request, $id);
+        $resultado = $this->gerir->copiar(
+            $id,
+            (string) $request->validated('sessao_id'),
+            $this->autorizacao->contexto($request),
+            $this->autorId($request),
+            $this->autorizacao->alcanca($request, Operacoes::ESCALA_GERENCIAR, $referencia->ebiId),
+        );
 
         return new JsonResponse([
             'escala' => $this->consulta->detalheDaEscala($resultado['escala'], EscalaVisao::interna($this->autorId($request))),
             'ignorados' => $resultado['ignorados'],
         ], 201);
+    }
+
+    /**
+     * Continuidade da escala (ADR-0037): passa a conducao da escala para outra
+     * coordenadora vigente. Quem pode transferir e decidido no dominio; aqui
+     * so se garante `escala.gerenciar` no EBI e se passa o alcance territorial.
+     */
+    public function transferirDona(TransferirDonaRequest $request, string $id): JsonResponse
+    {
+        $referencia = $this->autorizarGerenciar($request, $id);
+
+        $this->dona->transferirEscala(
+            $id,
+            (string) $request->validated('coordenadora_id'),
+            $this->autorizacao->contexto($request),
+            $this->autorId($request),
+            $this->autorizacao->alcanca($request, Operacoes::ESCALA_GERENCIAR, $referencia->ebiId),
+            (string) $request->validated('motivo', 'outro'),
+        );
+
+        return $this->resposta($request, $referencia);
     }
 
     /**

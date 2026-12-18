@@ -44,6 +44,9 @@ return new class extends Migration
             $table->ulid('id')->primary();
             $table->foreignUlid('sessao_id')->unique()->constrained('sessao');
             $table->foreignUlid('equipe_id')->index()->constrained('equipe');
+            // Dona da conducao desta escala (ADR-0037): nasce da equipe e passa
+            // a ser a fonte de verdade, inclusive depois de uma transferencia.
+            $table->ulid('dona_id')->index();
             $table->ulid('ebi_id')->index();
             $table->ulid('igreja_id')->index();
             $table->unsignedSmallInteger('estimativa_participantes');

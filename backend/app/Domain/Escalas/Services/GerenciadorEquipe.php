@@ -102,7 +102,9 @@ class GerenciadorEquipe implements GerirEquipe
         }
 
         try {
-            DB::transaction(function () use ($equipe, $usuarioId, $autorId): void {
+            DB::transaction(function () use ($equipeId, $usuarioId, $contexto, $autorId): void {
+                $equipe = $this->equipeTravada($equipeId, $contexto);
+
                 EquipeMembro::query()->create([
                     'equipe_id' => $equipe->id,
                     'usuario_id' => $usuarioId,
@@ -135,7 +137,9 @@ class GerenciadorEquipe implements GerirEquipe
         $equipe = $this->equipeExistente($equipeId);
         $this->politica->garantirDona($contexto, $equipe);
 
-        $retirado = DB::transaction(function () use ($equipe, $usuarioId, $autorId): bool {
+        $retirado = DB::transaction(function () use ($equipeId, $usuarioId, $contexto, $autorId): bool {
+            $equipe = $this->equipeTravada($equipeId, $contexto);
+
             $removidos = EquipeMembro::query()
                 ->where('equipe_id', $equipe->id)
                 ->where('usuario_id', $usuarioId)
@@ -173,6 +177,31 @@ class GerenciadorEquipe implements GerirEquipe
     {
         return $this->consulta->referencia($equipeId)
             ?? throw new ProblemException('not_found', 'Recurso nao encontrado', 404, 'Equipe nao encontrada.');
+    }
+
+    /**
+     * Releitura da equipe sob trava dentro da transacao de escrita: uma
+     * transferencia de conducao concorrente pode ter trocado a dona entre a
+     * checagem da politica e o efeito. Depois dela a dona e revalidada, porque
+     * so a dona atual inclui ou retira auxiliares.
+     */
+    private function equipeTravada(string $equipeId, ?ContextoDecisao $contexto = null): EquipeRef
+    {
+        $equipe = Equipe::query()->lockForUpdate()->find($equipeId)
+            ?? throw new ProblemException('not_found', 'Recurso nao encontrado', 404, 'Equipe nao encontrada.');
+
+        $ref = new EquipeRef(
+            (string) $equipe->id,
+            (string) $equipe->ebi_id,
+            (string) $equipe->igreja_id,
+            (string) $equipe->coordenadora_id,
+        );
+
+        if ($contexto !== null) {
+            $this->politica->garantirDona($contexto, $ref);
+        }
+
+        return $ref;
     }
 
     /** Detalhe da equipe como o recurso devolve (mesma visao da leitura). */

@@ -1,6 +1,8 @@
+import type { ReactNode } from 'react'
 import {
   CheckIcon,
   CircleCheckIcon,
+  CrownIcon,
   SaveIcon,
   TriangleAlertIcon,
   Undo2Icon,
@@ -41,12 +43,15 @@ type CartaoDaEscalaProps = {
   /** Texto do diálogo de confirmação; `null` esconde o desfazer. */
   impactosDoDesfazer: string | null
   aoDesfazer: () => void
+  /** Ações de condução (ADR-0037) que quem chama já decidiu mostrar. */
+  acoesExtras?: ReactNode
 }
 
 /**
- * Cartão de estado da escala aberta: situação, cobertura da equipe mínima,
- * estimativa de participantes e as ações de gestão (salvar estimativa, aprovar
- * e desfazer). Só apresentação — quem chama sabe o que cada ação faz.
+ * Cartão de estado da escala aberta: situação, dona da condução, cobertura da
+ * equipe mínima, estimativa de participantes e as ações de gestão (salvar
+ * estimativa, aprovar e desfazer). Só apresentação — quem chama sabe o que
+ * cada ação faz.
  */
 export function CartaoDaEscala({
   escala,
@@ -59,6 +64,7 @@ export function CartaoDaEscala({
   aoAprovar,
   impactosDoDesfazer,
   aoDesfazer,
+  acoesExtras,
 }: CartaoDaEscalaProps) {
   const minima = escala.equipe_minima as Record<string, unknown> | undefined
   const atingida = Boolean(minima?.atingida)
@@ -74,6 +80,13 @@ export function CartaoDaEscala({
           Equipe mínima:
           <span className="font-medium tabular-nums text-foreground">{textoEquipeMinima(escala)}</span>
         </span>
+        {escala.dona_nome && (
+          <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+            <CrownIcon className="size-4" aria-hidden="true" />
+            Dona:
+            <span className="font-medium text-foreground">{escala.dona_nome}</span>
+          </span>
+        )}
         {atingida ? (
           <span className="inline-flex items-center gap-1.5 font-medium text-success">
             <CircleCheckIcon className="size-4" aria-hidden="true" />
@@ -127,6 +140,9 @@ export function CartaoDaEscala({
             </ConfirmarAcao>
           )}
         </div>
+      )}
+      {acoesExtras && (
+        <div className="flex flex-wrap items-center gap-3">{acoesExtras}</div>
       )}
     </div>
   )

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { axe } from 'jest-axe'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -156,5 +156,97 @@ describe('Equipes de escala', () => {
     expect(screen.queryByRole('button', { name: /Dora/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^retirar$/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /criar minha equipe/i })).not.toBeInTheDocument()
+  })
+})
+
+// O Radix usa APIs de layout que o jsdom não implementa.
+class ResizeObserverFalso {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+globalThis.ResizeObserver = ResizeObserverFalso as unknown as typeof ResizeObserver
+Element.prototype.scrollIntoView = () => {}
+Element.prototype.hasPointerCapture = () => false
+Element.prototype.setPointerCapture = () => {}
+Element.prototype.releasePointerCapture = () => {}
+
+describe('Equipes de escala: continuidade (ADR-0037)', () => {
+  const coordenadoras = [
+    { usuario_id: 'u-coord', nome: 'Ana', papeis: ['coordenadora'] },
+    { usuario_id: 'u-nova', nome: 'Nina', papeis: ['coordenadora'] },
+  ]
+
+  async function transferirParaNina() {
+    fireEvent.click(await screen.findByRole('button', { name: /^transferir equipe$/i }))
+    fireEvent.click(await screen.findByLabelText(/nova coordenadora/i))
+    fireEvent.click(await screen.findByRole('option', { name: /nina/i }))
+    fireEvent.click(screen.getByRole('button', { name: /^transferir$/i }))
+  }
+
+  it('sem as flags do detalhe nao mostra Transferir nem Assumir', async () => {
+    post.mockReset()
+    responder({ detalhe: equipe({ pode_transferir: false, pode_assumir: false }), equipeDoEbi: coordenadoras })
+    render(<EquipesEscala contexto={contexto} papeis={['coordenadora']} usuario={coordenadora} />)
+
+    await screen.findByText('Bia')
+    expect(screen.queryByRole('button', { name: /transferir equipe/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /assumir equipe/i })).not.toBeInTheDocument()
+  })
+
+  it('pode_transferir mostra o botao e o envio leva coordenadora e motivo', async () => {
+    post.mockReset()
+    responder({ detalhe: equipe({ pode_transferir: true }), equipeDoEbi: coordenadoras })
+    post.mockResolvedValue({
+      data: { equipe: equipe({ coordenadora_id: 'u-nova' }), escalas_atualizadas: ['esc-1'], escalas_ignoradas: [] },
+    })
+    render(<EquipesEscala contexto={contexto} papeis={['coordenadora']} usuario={coordenadora} />)
+
+    await transferirParaNina()
+
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+    expect(post).toHaveBeenCalledWith('/equipes/{id}/transfer-owner', expect.objectContaining({
+      params: { path: { id: 'eq-1' } },
+      body: expect.objectContaining({ coordenadora_id: 'u-nova', motivo: expect.any(String) }),
+    }))
+  })
+
+  it('409 equipe_existente mantem o dialogo aberto e mostra o problema', async () => {
+    post.mockReset()
+    responder({ detalhe: equipe({ pode_transferir: true }), equipeDoEbi: coordenadoras })
+    post.mockResolvedValue({ error: { status: 409, code: 'equipe_existente', detail: 'Esta coordenadora já conduz uma equipe deste EBI.' } })
+    render(<EquipesEscala contexto={contexto} papeis={['coordenadora']} usuario={coordenadora} />)
+
+    await transferirParaNina()
+
+    expect((await screen.findAllByText(/já conduz uma equipe/i)).length).toBeGreaterThan(0)
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('escalas ignoradas aparecem num aviso depois de assumir a equipe', async () => {
+    post.mockReset()
+    responder({
+      equipes: [{ id: 'eq-1', coordenadora_id: 'u-outra', coordenadora_nome: 'Outra', quantidade_membros: 2 }],
+      detalhe: equipe({ coordenadora_id: 'u-outra', coordenadora_nome: 'Outra', pode_assumir: true }),
+      equipeDoEbi: coordenadoras,
+    })
+    post.mockResolvedValue({
+      data: {
+        equipe: equipe(),
+        escalas_atualizadas: [],
+        escalas_ignoradas: [{ escala_id: 'esc-9', motivo: 'membro_ja_escalado' }],
+      },
+    })
+    render(<EquipesEscala contexto={contexto} papeis={['coordenadora']} usuario={coordenadora} />)
+
+    fireEvent.click(await screen.findByRole('button', { name: /^assumir equipe$/i }))
+    const dialogo = await screen.findByRole('dialog')
+    fireEvent.click(within(dialogo).getByRole('button', { name: /^assumir equipe$/i }))
+
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+    expect(post).toHaveBeenCalledWith('/equipes/{id}/transfer-owner', expect.objectContaining({
+      body: expect.objectContaining({ coordenadora_id: 'u-coord', motivo: 'outro' }),
+    }))
+    expect(await screen.findByText(/já é auxiliar na escala/i)).toBeInTheDocument()
   })
 })

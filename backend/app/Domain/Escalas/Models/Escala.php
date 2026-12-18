@@ -28,7 +28,7 @@ class Escala extends Model
     protected $table = 'escala';
 
     protected $fillable = [
-        'sessao_id', 'equipe_id', 'ebi_id', 'igreja_id', 'estimativa_participantes',
+        'sessao_id', 'equipe_id', 'dona_id', 'ebi_id', 'igreja_id', 'estimativa_participantes',
         'participantes_por_auxiliar', 'status', 'aprovado_por', 'aprovado_em', 'criado_por',
     ];
 

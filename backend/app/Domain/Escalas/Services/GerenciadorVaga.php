@@ -10,7 +10,6 @@ use App\Domain\Escalas\Models\OfertaVagaEscala;
 use App\Domain\Escalas\Models\VagaEscala;
 use App\Domain\Identidade\Contracts\ConsultarEquipeEbi;
 use App\Domain\Identidade\Contracts\ContextoDecisao;
-use App\Domain\Sessoes\Contracts\ConsultarSessao;
 use App\Domain\Sessoes\Contracts\IntervaloSessao;
 use App\Support\ProblemException;
 
@@ -26,13 +25,11 @@ class GerenciadorVaga implements GerirVagaEscala
 {
     public const MOTIVO_TROCA_VAGA_PREENCHIDA = 'vaga preenchida';
 
-    private const STATUS_SESSAO_ACEITOS = ['prevista', 'aberta'];
-
     public function __construct(
         private readonly TravaEscala $trava,
         private readonly DonaDaEscala $dona,
         private readonly ConsultarEquipeEbi $equipe,
-        private readonly ConsultarSessao $sessoes,
+        private readonly SessaoDaEscala $sessaoDaEscala,
         private readonly EncerradorVaga $encerrador,
         private readonly CancelamentoTroca $trocas,
         private readonly DetectorConflito $conflitos,
@@ -52,7 +49,7 @@ class GerenciadorVaga implements GerirVagaEscala
                 throw new ProblemException('dona_sem_vinculo', 'Dona sem vínculo', 409, 'A coordenadora dona desta escala não tem vínculo vigente; ninguém poderia escolher a oferta.');
             }
 
-            $sessao = $this->sessaoEditavel((string) $escala->sessao_id);
+            $sessao = $this->sessaoDaEscala->editavel((string) $escala->sessao_id);
             $substituido = null;
 
             if ($substituiMembroId !== null && $substituiMembroId !== '') {
@@ -124,7 +121,7 @@ class GerenciadorVaga implements GerirVagaEscala
         return $this->trava->executar((string) $vaga->escala_id, function () use ($vagaId, $usuarioId): string {
             $vaga = $this->vaga($vagaId);
             $escala = Escala::query()->findOrFail($vaga->escala_id);
-            $sessao = $this->sessao((string) $escala->sessao_id);
+            $sessao = $this->sessaoDaEscala->intervalo((string) $escala->sessao_id);
 
             // RF-2/RF-3: a oferta e de membro vigente da equipe do EBI hoje;
             // a vigencia na data da sessao e checada na escolha.
@@ -217,7 +214,7 @@ class GerenciadorVaga implements GerirVagaEscala
             // A vaga e relida com a trava na mao: outro pedido pode ter trocado
             // o original ou preenchido/cancelado a vaga enquanto esperavamos.
             $vaga = $this->vaga((string) $oferta->vaga_id);
-            $sessao = $this->sessao((string) $escala->sessao_id);
+            $sessao = $this->sessaoDaEscala->intervalo((string) $escala->sessao_id);
             $original = $vaga->substitui_membro_id === null ? null : $escala->membros()->whereKey($vaga->substitui_membro_id)->first();
 
             // Decisao 5.3: o original sumiu ou mudou de funcao; a vaga morre aqui
@@ -235,7 +232,7 @@ class GerenciadorVaga implements GerirVagaEscala
                 throw new ProblemException('vaga_indisponivel', 'Vaga indisponível', 409, 'Esta vaga já foi preenchida ou cancelada.');
             }
 
-            $this->garantirSessaoAberta($sessao);
+            $this->sessaoDaEscala->garantirAberta($sessao);
 
             $usuarioId = (string) $oferta->usuario_id;
             $this->garantirElegivelNaData($sessao, $usuarioId);
@@ -302,31 +299,10 @@ class GerenciadorVaga implements GerirVagaEscala
         return Escala::query()->findOrFail($escalaId);
     }
 
-    private function sessao(string $sessaoId): IntervaloSessao
-    {
-        return $this->sessoes->intervalos([$sessaoId])[$sessaoId]
-            ?? throw new ProblemException('not_found', 'Recurso não encontrado', 404, 'Sessão não encontrada.');
-    }
-
-    private function sessaoEditavel(string $sessaoId): IntervaloSessao
-    {
-        $sessao = $this->sessao($sessaoId);
-        $this->garantirSessaoAberta($sessao);
-
-        return $sessao;
-    }
-
-    private function garantirSessaoAberta(IntervaloSessao $sessao): void
-    {
-        if (! in_array($sessao->status, self::STATUS_SESSAO_ACEITOS, true)) {
-            throw new ProblemException('sessao_em_estado_invalido', 'Sessão em estado inválido', 409, 'A sessão precisa estar prevista ou aberta.');
-        }
-    }
-
     /** Vaga aberta e sessao utilizavel; senao 409 `vaga_indisponivel`. */
     private function garantirVagaAberta(VagaEscala $vaga, IntervaloSessao $sessao): void
     {
-        if (! $vaga->estaAberta() || ! in_array($sessao->status, self::STATUS_SESSAO_ACEITOS, true)) {
+        if (! $vaga->estaAberta() || ! $this->sessaoDaEscala->aceita($sessao)) {
             throw new ProblemException('vaga_indisponivel', 'Vaga indisponível', 409, 'Esta vaga não está mais disponível.');
         }
     }

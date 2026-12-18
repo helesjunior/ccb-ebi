@@ -234,6 +234,10 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
                 ->name('equipes.members.store');
             Route::delete('equipes/{id}/members/{usuarioId}', [EquipeController::class, 'retirarMembro'])
                 ->name('equipes.members.destroy');
+            // Continuidade da conducao (ADR-0037): a dona da equipe passa a
+            // conducao para outra coordenadora vigente do EBI.
+            Route::post('equipes/{id}/transfer-owner', [EquipeController::class, 'transferirDona'])
+                ->name('equipes.transfer-owner');
         });
         Route::get('equipes/{id}', [EquipeController::class, 'show'])->name('equipes.show');
 
@@ -250,6 +254,10 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
                 ->name('schedules.destroy');
             Route::post('schedules/{id}/copy', [EscalaController::class, 'copy'])
                 ->name('schedules.copy');
+            // Continuidade da conducao (ADR-0037): a dona, a chefe ou o
+            // `adm_igreja` passam a conducao da escala para outra coordenadora.
+            Route::post('schedules/{id}/transfer-owner', [EscalaController::class, 'transferirDona'])
+                ->name('schedules.transfer-owner');
             Route::post('schedules/{id}/members', [EscalaMembroController::class, 'store'])
                 ->name('schedules.members.store');
             Route::patch('schedule-members/{id}', [EscalaMembroController::class, 'update'])

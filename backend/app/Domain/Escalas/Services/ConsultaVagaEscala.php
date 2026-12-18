@@ -115,8 +115,7 @@ class ConsultaVagaEscala implements ConsultarVagaEscala
         $query = VagaEscala::query()
             ->select('vaga_escala.*')
             ->with([
-                'escala' => fn ($q) => $q->select('escala.id', 'escala.ebi_id', 'escala.equipe_id', 'escala.sessao_id'),
-                'escala.equipe' => fn ($q) => $q->select('equipe.id', 'equipe.coordenadora_id'),
+                'escala' => fn ($q) => $q->select('escala.id', 'escala.ebi_id', 'escala.equipe_id', 'escala.sessao_id', 'escala.dona_id'),
             ])
             ->orderBy('vaga_escala.created_at')
             ->orderBy('vaga_escala.id');
@@ -213,7 +212,7 @@ class ConsultaVagaEscala implements ConsultarVagaEscala
 
         $ids = [];
         foreach ($vagas as $vaga) {
-            $ids[] = (string) $vaga->escala?->equipe?->coordenadora_id;
+            $ids[] = (string) $vaga->escala?->dona_id;
             $ids[] = (string) $vaga->substituido_usuario_id;
 
             if ($projecao === ProjecaoVaga::Gestao) {
@@ -285,7 +284,7 @@ class ConsultaVagaEscala implements ConsultarVagaEscala
         $sessao = $sessoes[(string) $escala?->sessao_id] ?? null;
         $pendentes = $vaga->ofertas->where('status', OfertaVagaEscala::STATUS_PENDENTE);
         $aceita = $vaga->ofertas->firstWhere('status', OfertaVagaEscala::STATUS_ACEITA);
-        $donaId = (string) $escala?->equipe?->coordenadora_id;
+        $donaId = (string) $escala?->dona_id;
         $destaEscala = $conflitos[(string) $vaga->escala_id] ?? [];
 
         $card = [
