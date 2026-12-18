@@ -129,7 +129,11 @@ class EquipeController
         return $referencia;
     }
 
-    /** Detalhe da equipe com as flags calculadas para o leitor da requisicao. */
+    /**
+     * Detalhe da equipe com as flags calculadas para o leitor da requisicao.
+     *
+     * @return array<string, mixed>
+     */
     private function detalhe(Request $request, string $equipeId, string $ebiId): array
     {
         return $this->consulta->detalhe(
