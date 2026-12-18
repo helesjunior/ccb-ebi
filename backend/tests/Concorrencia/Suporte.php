@@ -212,7 +212,7 @@ final class Suporte
         ];
     }
 
-    private static function pessoa(string $papel, string $tipo, string $escopoId): Usuario
+    public static function pessoa(string $papel, string $tipo, string $escopoId): Usuario
     {
         $usuario = Usuario::factory()->create([
             'senha' => Hash::make('senha-bem-longa-123'),

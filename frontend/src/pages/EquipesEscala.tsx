@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { UserPlusIcon, UsersIcon, UsersRoundIcon } from 'lucide-react'
+import { UserCheckIcon, UserPlusIcon, UsersIcon, UsersRoundIcon } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { api } from '../api/client'
@@ -15,16 +15,29 @@ import {
   retirarMembroEquipe,
   type Equipe,
   type EquipeResumo,
+  type MotivoTransferencia,
+  transferirDonaEquipe,
 } from '../api/escalas'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { CelulaPessoa } from '../components/CelulaPessoa'
+import { ConfirmarAcao } from '../components/ConfirmarAcao'
 import { PageHeader } from '../components/PageHeader'
 import { SectionCard } from '../components/SectionCard'
 import { StatusBadge } from '../components/StatusBadge'
 import { TabelaResponsiva, type ColunaTabela } from '../components/TabelaResponsiva'
 
+import { TransferirConducao } from './escalas/TransferirConducao'
+
 type Usuario = components['schemas']['Usuario']
+
+/** Por que uma escala do lote ficou com a coordenação anterior (02-spec 5.6). */
+const MOTIVOS_IGNORADA: Record<string, string> = {
+  membro_ja_escalado:
+    'a nova coordenadora já é auxiliar na escala, que continua com a coordenação anterior',
+  coordenadora_invalida:
+    'a nova coordenadora não tem vínculo na data da sessão, que continua com a coordenação anterior',
+}
 
 /**
  * Equipes de escala: cada coordenadora tem a própria equipe de auxiliares e a
@@ -49,6 +62,11 @@ export function EquipesEscala({
   const [carregando, setCarregando] = useState(true)
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
+  // Escalas do lote que ficaram com a coordenação anterior, por equipe.
+  const [ignoradas, setIgnoradas] = useState<{
+    equipeId: string
+    itens: { escala_id: string; motivo: string }[]
+  } | null>(null)
 
   const eu = usuario?.id ?? ''
   const papeisEfetivos = usuario?.papeis ?? papeis
@@ -141,6 +159,64 @@ export function EquipesEscala({
   const disponiveis = candidatos.filter((c) => c.usuario_id && !daEquipe.has(c.usuario_id))
   const temEquipeMinha = equipes.some((e) => e.coordenadora_id === eu)
   const podeCriar = podeGerir && !temEquipeMinha && eu !== ''
+  // Coordenadoras vigentes do EBI que podem assumir, sem a dona atual.
+  const coordenadoras = candidatos
+    .filter((pessoa) => pessoa.papeis.some((papel) => ['coordenadora', 'coordenadora_chefe'].includes(papel)))
+    .filter((pessoa) => pessoa.usuario_id !== equipe?.coordenadora_id)
+    .map((pessoa) => ({ id: pessoa.usuario_id, nome: pessoa.nome }))
+
+  /**
+   * Registra as escalas que o lote não moveu e recarrega a tela pela equipe
+   * transferida — `carregarEquipes` sozinho abriria a primeira da lista.
+   */
+  async function aposTransferir(
+    equipeId: string,
+    escalasIgnoradas: { escala_id: string; motivo: string }[] | undefined,
+  ) {
+    setIgnoradas(
+      escalasIgnoradas && escalasIgnoradas.length > 0
+        ? { equipeId, itens: escalasIgnoradas }
+        : null,
+    )
+    await Promise.all([carregarEquipes(), carregarCandidatos()])
+    await abrirEquipe(equipeId)
+  }
+
+  /** Transfere a equipe e as escalas futuras (ADR-0037). */
+  async function transferirEquipe(
+    coordenadoraId: string,
+    motivo: MotivoTransferencia,
+  ): Promise<boolean> {
+    const id = equipe?.id
+    if (!id || enviando) return false
+    setEnviando(true)
+    setErro(null)
+    const { escalasIgnoradas, error } = await transferirDonaEquipe(id, coordenadoraId, motivo)
+    setEnviando(false)
+    if (error) {
+      setErro(lerErro(error, 'Não foi possível transferir a equipe.').detail)
+      return false
+    }
+    toast.success('Equipe transferida.')
+    await aposTransferir(id, escalasIgnoradas)
+    return true
+  }
+
+  /** A coordenadora vigente sem equipe assume esta equipe para si. */
+  async function assumirEquipe() {
+    const id = equipe?.id
+    if (!id || !eu || enviando) return
+    setEnviando(true)
+    setErro(null)
+    const { escalasIgnoradas, error } = await transferirDonaEquipe(id, eu, 'outro')
+    setEnviando(false)
+    if (error) {
+      setErro(lerErro(error, 'Não foi possível assumir a equipe.').detail)
+      return
+    }
+    toast.success('Você assumiu a equipe.')
+    await aposTransferir(id, escalasIgnoradas)
+  }
 
   const colunasEquipes: ColunaTabela<EquipeResumo>[] = [
     {
@@ -297,6 +373,53 @@ export function EquipesEscala({
               mensagemVazio="Equipe ainda sem membros."
               rotulo="Membros da equipe"
             />
+
+            {ignoradas && ignoradas.equipeId === equipe.id && (
+              <Alert>
+                <AlertDescription>
+                  <p className="font-medium">
+                    {ignoradas.itens.length === 1
+                      ? '1 escala continua com a coordenação anterior:'
+                      : `${ignoradas.itens.length} escalas continuam com a coordenação anterior:`}
+                  </p>
+                  <ul className="mt-1 list-disc pl-5">
+                    {ignoradas.itens.map((item) => (
+                      <li key={item.escala_id}>{MOTIVOS_IGNORADA[item.motivo] ?? item.motivo}</li>
+                    ))}
+                  </ul>
+                </AlertDescription>
+              </Alert>
+            )}
+
+            {(equipe.pode_transferir || (equipe.pode_assumir && eu !== '')) && (
+              <div className="flex flex-wrap items-center gap-3 border-t pt-4">
+                {equipe.pode_transferir && (
+                  <TransferirConducao
+                    rotulo="Transferir equipe"
+                    titulo="Transferir esta equipe?"
+                    impacto="A equipe e as escalas futuras passam para a nova coordenadora; a aprovação das escalas é mantida."
+                    aviso="As escalas que ela não puder assumir continuam com a coordenação atual."
+                    candidatas={coordenadoras}
+                    enviando={enviando}
+                    aoTransferir={transferirEquipe}
+                  />
+                )}
+                {equipe.pode_assumir && eu !== '' && (
+                  <ConfirmarAcao
+                    titulo="Assumir esta equipe?"
+                    descricao="Você passa a ser a dona desta equipe e das escalas futuras dela. As escalas que você não puder assumir continuam com a coordenação atual; a aprovação é mantida."
+                    rotuloConfirmar="Assumir equipe"
+                    destrutiva={false}
+                    onConfirmar={() => void assumirEquipe()}
+                  >
+                    <Button type="button" variant="outline" disabled={enviando}>
+                      <UserCheckIcon aria-hidden="true" />
+                      Assumir equipe
+                    </Button>
+                  </ConfirmarAcao>
+                )}
+              </div>
+            )}
 
             {escreve && (
               <div className="flex flex-col gap-2">

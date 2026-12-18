@@ -6,6 +6,7 @@ import {
   ClipboardListIcon,
   FileSearchIcon,
   PlusIcon,
+  UserCheckIcon,
   UserMinusIcon,
   UserPlusIcon,
   UsersIcon,
@@ -39,9 +40,12 @@ import {
   obterEscala,
   retirarMembro,
   type MembroDaEquipe,
+  type MotivoTransferencia,
+  transferirDonaEscala,
   type VagaEscala,
 } from '../api/escalas'
 import { CelulaPessoa } from '../components/CelulaPessoa'
+import { ConfirmarAcao } from '../components/ConfirmarAcao'
 import { FormField } from '../components/FormField'
 import { PageHeader } from '../components/PageHeader'
 import { SectionCard } from '../components/SectionCard'
@@ -59,6 +63,7 @@ import { formatarData, formatarHora, hojeIso, rotuloSituacaoMembro } from '@/lib
 import { CartaoDaEscala } from './escalas/CartaoDaEscala'
 import { CopiaDeOutraSessao } from './escalas/CopiaDeOutraSessao'
 import { SITUACOES } from './escalas/situacoes'
+import { TransferirConducao } from './escalas/TransferirConducao'
 import { TrocasPendentes } from './escalas/TrocasPendentes'
 import { VagasDaEscala } from './escalas/VagasDaEscala'
 import { VagasDoEbi } from './escalas/VagasDoEbi'
@@ -514,6 +519,51 @@ export function Escalas({
     return registro.escala_membro_id ?? registro.membro_id
   }
 
+  /**
+   * Passa a condução da escala aberta (ADR-0037). O diálogo só fecha quando o
+   * servidor confirma; num 422 a escolha continua na tela para corrigir.
+   */
+  async function transferirConducao(
+    coordenadoraId: string,
+    motivo: MotivoTransferencia,
+  ): Promise<boolean> {
+    const id = escala?.id
+    const sessaoId = escala?.sessao_id
+    if (!id || enviando) return false
+    setEnviando(true)
+    setErro(null)
+    const { error } = await transferirDonaEscala(id, coordenadoraId, motivo)
+    setEnviando(false)
+    if (error) {
+      setErro(lerErro(error, 'Não foi possível passar a condução.').detail)
+      return false
+    }
+    toast.success('Condução transferida.')
+    if (sessaoId) await Promise.all([abrir(sessaoId), carregarVagas(), carregarEscalas()])
+    return true
+  }
+
+  /** A coordenadora vigente assume a escala para si, sem seletor. */
+  async function assumirConducao() {
+    const id = escala?.id
+    const sessaoId = escala?.sessao_id
+    if (!id || !usuario?.id || enviando) return
+    const dados = await executar(
+      () => transferirDonaEscala(id, usuario.id!, 'outro'),
+      'Você assumiu a condução da escala.',
+    )
+    if (dados && sessaoId) await Promise.all([abrir(sessaoId), carregarVagas(), carregarEscalas()])
+  }
+
+  /**
+   * Quem pode assumir a condução: coordenadoras vigentes do EBI menos a dona
+   * atual. A vigência na data da sessão é o servidor quem confere.
+   */
+  const coordenadoras = equipe
+    .filter((pessoa) => pessoa.papeis.some((papel) => ['coordenadora', 'coordenadora_chefe'].includes(papel)))
+    .filter((pessoa) => pessoa.usuario_id !== escala?.dona_id)
+    .map((pessoa) => ({ id: pessoa.usuario_id, nome: pessoa.nome }))
+
   const resumoDaSessao = resumos.find((r) => r.sessao_id === sessaoAberta)
 
   const colunasSessoes: ColunaTabela<EscalaResumo>[] = [
@@ -537,6 +587,11 @@ export function Escalas({
       chave: 'equipe',
       rotulo: 'Equipe',
       conteudo: (r) => `${r.membros ?? 0} (${r.confirmados ?? 0} confirmados)`,
+    },
+    {
+      chave: 'dona',
+      rotulo: 'Dona',
+      conteudo: (r) => r.dona_nome ?? '—',
     },
     {
       chave: 'acoes',
@@ -741,6 +796,35 @@ export function Escalas({
                   aoAprovar={() => void aprovar()}
                   impactosDoDesfazer={aceitaDesfazer(escala) ? impactosDesfazer : null}
                   aoDesfazer={() => void desfazer()}
+                  acoesExtras={
+                    <>
+                      {escala.pode_transferir_conducao && (
+                        <TransferirConducao
+                          rotulo="Passar a condução"
+                          titulo="Passar a condução desta escala?"
+                          impacto="A atual deixa a escala; a nova entra confirmada; a aprovação é mantida."
+                          aviso="A vigência da nova coordenadora na data da sessão é conferida pelo servidor; se ela não puder assumir, nada muda."
+                          candidatas={coordenadoras}
+                          enviando={enviando}
+                          aoTransferir={transferirConducao}
+                        />
+                      )}
+                      {escala.pode_assumir_conducao && usuario?.id && (
+                        <ConfirmarAcao
+                          titulo="Assumir a condução desta escala?"
+                          descricao="Você passa a conduzir esta escala no lugar da dona atual. Ela deixa a escala; você entra confirmada; a aprovação é mantida."
+                          rotuloConfirmar="Assumir a condução"
+                          destrutiva={false}
+                          onConfirmar={() => void assumirConducao()}
+                        >
+                          <Button type="button" variant="outline" disabled={enviando}>
+                            <UserCheckIcon aria-hidden="true" />
+                            Assumir a condução
+                          </Button>
+                        </ConfirmarAcao>
+                      )}
+                    </>
+                  }
                 />
                 <TabelaResponsiva
                   colunas={colunasMembros}

@@ -30,6 +30,11 @@ class EscalaFactory extends Factory
             'equipe_id' => fn (array $atributos): string => $this->equipeDoEbi(
                 $atributos['ebi_id'], $atributos['igreja_id'], $atributos['criado_por'] ?? null,
             ),
+            // A dona nasce da equipe resolvida: um valor fixo erraria quando a
+            // factory reaproveita a equipe de outro EBI.
+            'dona_id' => fn (array $atributos): string => (string) Equipe::query()
+                ->whereKey($atributos['equipe_id'])
+                ->value('coordenadora_id'),
             'estimativa_participantes' => 20,
             'participantes_por_auxiliar' => 10,
             'status' => Escala::STATUS_PREVISTA,

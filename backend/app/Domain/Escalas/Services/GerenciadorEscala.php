@@ -3,6 +3,7 @@
 namespace App\Domain\Escalas\Services;
 
 use App\Domain\Auditoria\Contracts\RegistrarEvento;
+use App\Domain\Escalas\Contracts\EquipeRef;
 use App\Domain\Escalas\Contracts\GerirEscala;
 use App\Domain\Escalas\Models\Equipe;
 use App\Domain\Escalas\Models\Escala;
@@ -14,7 +15,6 @@ use App\Domain\Identidade\Contracts\ConsultarEquipeEbi;
 use App\Domain\Identidade\Contracts\ContextoDecisao;
 use App\Domain\Organizacao\Contracts\ConsultarEbi;
 use App\Domain\Organizacao\Contracts\EbiDados;
-use App\Domain\Sessoes\Contracts\ConsultarSessao;
 use App\Domain\Sessoes\Contracts\IntervaloSessao;
 use App\Support\ProblemException;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -24,41 +24,52 @@ use Illuminate\Support\Facades\DB;
  * Escrita da escala (RF-07): criar, mudar a estimativa, incluir, retirar e
  * mudar funcao. Toda regra que depende do estado da escala roda dentro da
  * `TravaEscala`; a criacao e uma transacao propria porque a escala ainda nao
- * existe para ser travada.
+ * existe para ser travada, mas a equipe de origem e relida com
+ * `lockForUpdate()` dentro dela e o `dona_id` sai dessa leitura (spec §3.2.A).
+ *
+ * Ordem de trava de todo o modulo: equipe -> escalas por `id` ascendente ->
+ * vaga. O `criar` trava a equipe e depois insere a escala; a
+ * `TransferenciaDeDona` trava a equipe e depois as escalas da equipe.
  *
  * Qualquer alteracao desfaz a aprovacao: a escala volta a `prevista`, o aviso
  * de equipe minima deixa de valer e as trocas pendentes sao canceladas (o
- * membro volta ao status anterior).
+ * membro volta ao status anterior). Quem persiste isso e o `SalvadorAlteracao`,
+ * compartilhado com a transferencia de conducao.
  */
 class GerenciadorEscala implements GerirEscala
 {
-    private const STATUS_SESSAO_ACEITOS = ['prevista', 'aberta'];
-
     public function __construct(
-        private readonly ConsultarSessao $sessoes,
+        private readonly SessaoDaEscala $sessoes,
         private readonly ConsultarEbi $ebis,
         private readonly ConsultarEquipeEbi $equipe,
         private readonly TravaEscala $trava,
         private readonly RegistrarEvento $auditoria,
         private readonly QuemAprova $quemAprova,
         private readonly AvaliadorEquipe $avaliador,
-        private readonly CancelamentoTroca $trocas,
         private readonly EncerradorVaga $vagas,
         private readonly DonaDaEscala $dona,
+        private readonly PoliticaEquipe $politica,
+        private readonly SalvadorAlteracao $salvador,
     ) {}
 
     public function criar(string $sessaoId, int $estimativa, array $membros, ContextoDecisao $contexto, ?string $autorId, string $equipeId): Escala
     {
-        $sessao = $this->sessaoEditavel($sessaoId);
+        $sessao = $this->sessoes->editavel($sessaoId);
         $ebi = $this->ebi($sessao->ebiId);
-        $equipe = $this->equipeValida($sessao, $equipeId, $contexto);
+        $this->equipeValida($sessao, $equipeId, $contexto);
         $funcoes = $this->validarMembros($sessao, $membros, []);
 
         try {
-            return DB::transaction(function () use ($sessao, $ebi, $estimativa, $membros, $funcoes, $autorId, $equipe): Escala {
+            return DB::transaction(function () use ($sessao, $ebi, $equipeId, $estimativa, $membros, $funcoes, $autorId, $contexto): Escala {
+                // Releitura sob trava: uma transferencia da equipe concluida
+                // entre a validacao acima e este ponto nao pode gerar escala
+                // com a dona antiga (spec §3.2.A).
+                $equipe = $this->equipeTravada($sessao, $equipeId, $contexto);
+
                 $escala = Escala::query()->create([
                     'sessao_id' => $sessao->id,
                     'equipe_id' => (string) $equipe->id,
+                    'dona_id' => (string) $equipe->coordenadora_id,
                     'ebi_id' => $sessao->ebiId,
                     'igreja_id' => $sessao->igrejaId,
                     'estimativa_participantes' => $estimativa,
@@ -113,10 +124,10 @@ class GerenciadorEscala implements GerirEscala
     {
         return $this->trava->executar($escalaId, function (Escala $escala) use ($escalaId, $estimativa, $contexto, $autorId): Escala {
             $this->dona->garantirGerir($escalaId, $contexto);
-            $sessao = $this->sessaoEditavel((string) $escala->sessao_id);
+            $sessao = $this->sessoes->editavel((string) $escala->sessao_id);
             $escala->forceFill(['estimativa_participantes' => $estimativa]);
 
-            return $this->salvarAlteracao($escala, $sessao, $autorId);
+            return $this->salvador->salvar($escala, $sessao, $autorId);
         });
     }
 
@@ -124,7 +135,7 @@ class GerenciadorEscala implements GerirEscala
     {
         return $this->trava->executar($escalaId, function (Escala $escala) use ($escalaId, $usuarioId, $funcao, $contexto, $autorId): Escala {
             $this->dona->garantirGerir($escalaId, $contexto);
-            $sessao = $this->sessaoEditavel((string) $escala->sessao_id);
+            $sessao = $this->sessoes->editavel((string) $escala->sessao_id);
             $this->validarMembros($sessao, [['usuario_id' => $usuarioId, 'funcao' => $funcao]], $this->usuariosAtivos($escala));
 
             EscalaMembro::query()->create([
@@ -134,7 +145,7 @@ class GerenciadorEscala implements GerirEscala
                 'status' => EscalaMembro::STATUS_ESCALADO,
             ]);
 
-            return $this->salvarAlteracao($escala, $sessao, $autorId, acrescimo: true);
+            return $this->salvador->salvar($escala, $sessao, $autorId, acrescimo: true);
         });
     }
 
@@ -144,7 +155,7 @@ class GerenciadorEscala implements GerirEscala
 
         return $this->trava->executar($escalaId, function (Escala $escala) use ($membroId, $contexto, $autorId): Escala {
             $this->dona->garantirGerir((string) $escala->id, $contexto);
-            $sessao = $this->sessaoEditavel((string) $escala->sessao_id);
+            $sessao = $this->sessoes->editavel((string) $escala->sessao_id);
             $membro = $escala->membros()->whereKey($membroId)->first()
                 ?? throw new ProblemException('not_found', 'Recurso não encontrado', 404, 'Membro não encontrado.');
 
@@ -157,7 +168,7 @@ class GerenciadorEscala implements GerirEscala
 
             $membro->delete();
 
-            return $this->salvarAlteracao($escala, $sessao, $autorId);
+            return $this->salvador->salvar($escala, $sessao, $autorId);
         });
     }
 
@@ -167,7 +178,7 @@ class GerenciadorEscala implements GerirEscala
 
         return $this->trava->executar($escalaId, function (Escala $escala) use ($membroId, $funcao, $contexto, $autorId): Escala {
             $this->dona->garantirGerir((string) $escala->id, $contexto);
-            $sessao = $this->sessaoEditavel((string) $escala->sessao_id);
+            $sessao = $this->sessoes->editavel((string) $escala->sessao_id);
             $membro = $escala->membros()->whereKey($membroId)->first()
                 ?? throw new ProblemException('not_found', 'Recurso não encontrado', 404, 'Membro não encontrado.');
 
@@ -190,30 +201,44 @@ class GerenciadorEscala implements GerirEscala
                 $membro->forceFill(['funcao' => $funcao])->save();
             }
 
-            return $this->salvarAlteracao($escala, $sessao, $autorId);
+            return $this->salvador->salvar($escala, $sessao, $autorId);
         });
     }
 
     /**
      * Copia a escala de uma sessao para outra do mesmo EBI. A origem e lida
      * antes de autorizar: se ela sumir no meio (desfazer concorrente), o
-     * resultado e 404, nunca 500, e a copia segue com os membros ja lidos. A
-     * equipe do destino e carregada uma vez para o pre-filtro; a criacao ainda
-     * revalida cada membro na data do destino.
+     * resultado e 404, nunca 500, e a copia segue com os membros ja lidos.
      *
-     * Se um membro perder a vigencia entre o pre-filtro e a revalidacao (corrida
-     * com o encerramento do vinculo), ele entra em `ignorados` e a copia segue
-     * com os demais — nao derruba a copia inteira com 422.
+     * A conducao da copia e da equipe de origem (spec §6): a dona da equipe ou
+     * a supervisao que alcanca o EBI. A dona entra uma unica vez e como
+     * coordenadora, mesmo que na origem estivesse como auxiliar; a substituta
+     * que exercia a coordenacao na origem nao e copiada.
+     *
+     * A equipe do destino e carregada uma vez para o pre-filtro; a criacao
+     * ainda revalida cada membro na data do destino. Se um membro perder a
+     * vigencia entre o pre-filtro e a revalidacao (corrida com o encerramento
+     * do vinculo), ele entra em `ignorados` e a copia segue com os demais —
+     * nao derruba a copia inteira com 422.
      *
      * @return array{escala: Escala, ignorados: list<array{usuario_id: string, motivo: string}>}
      */
-    public function copiar(string $escalaOrigemId, string $sessaoDestinoId, ContextoDecisao $contexto, ?string $autorId): array
+    public function copiar(string $escalaOrigemId, string $sessaoDestinoId, ContextoDecisao $contexto, ?string $autorId, bool $alcanca): array
     {
         $origem = Escala::query()->findOrFail($escalaOrigemId);
-        $membros = $origem->membros()->ativos()->get();
-        $this->dona->garantirGerir($escalaOrigemId, $contexto);
+        $equipeOrigem = $this->equipeRef((string) $origem->equipe_id);
 
-        $destino = $this->sessao($sessaoDestinoId);
+        if (! $this->politica->ehDona($contexto, $equipeOrigem) && ! $this->politica->ehSupervisao($contexto, $alcanca)) {
+            throw new ProblemException(
+                'nao_e_dona_da_escala',
+                'Acesso negado',
+                403,
+                'Só a dona da equipe (ou a supervisão que alcança o EBI) copia a escala.',
+                ['dona_id' => (string) $origem->dona_id],
+            );
+        }
+
+        $destino = $this->sessoes->intervalo($sessaoDestinoId);
 
         if ($destino->ebiId !== (string) $origem->ebi_id) {
             throw new ProblemException(
@@ -228,16 +253,14 @@ class GerenciadorEscala implements GerirEscala
         $elegiveis = [];
         $ignorados = [];
 
-        foreach ($membros as $membro) {
-            $funcao = (string) $membro->funcao;
-
-            if ($this->elegivelOuMotivo($destino, $equipe, (string) $membro->usuario_id, $funcao) !== null) {
-                $ignorados[] = ['usuario_id' => (string) $membro->usuario_id, 'motivo' => 'membro_inelegivel'];
+        foreach ($this->membrosParaCopia($origem, $equipeOrigem) as $usuarioId => $funcao) {
+            if ($this->elegivelOuMotivo($destino, $equipe, $usuarioId, $funcao) !== null) {
+                $ignorados[] = ['usuario_id' => $usuarioId, 'motivo' => 'membro_inelegivel'];
 
                 continue;
             }
 
-            $elegiveis[] = ['usuario_id' => (string) $membro->usuario_id, 'funcao' => $funcao];
+            $elegiveis[] = ['usuario_id' => $usuarioId, 'funcao' => $funcao];
         }
 
         [$escala, $ignorados] = DB::transaction(function () use ($origem, $destino, $sessaoDestinoId, $elegiveis, $contexto, $autorId, $ignorados): array {
@@ -329,7 +352,7 @@ class GerenciadorEscala implements GerirEscala
     {
         $this->trava->executar($escalaId, function (Escala $escala) use ($escalaId, $contexto, $autorId): void {
             $this->dona->garantirGerir($escalaId, $contexto);
-            $this->sessaoEditavel((string) $escala->sessao_id);
+            $this->sessoes->editavel((string) $escala->sessao_id);
 
             $membroIds = $escala->membros()->ativos()->pluck('id')->all();
             $vagaIds = $escala->vagas()->pluck('id')->all();
@@ -374,7 +397,7 @@ class GerenciadorEscala implements GerirEscala
     public function aprovar(string $escalaId, ContextoDecisao $contexto, ?string $autorId): Escala
     {
         return $this->trava->executar($escalaId, function (Escala $escala) use ($contexto, $autorId): Escala {
-            $sessao = $this->sessao((string) $escala->sessao_id);
+            $sessao = $this->sessoes->intervalo((string) $escala->sessao_id);
 
             if (! $this->quemAprova->podeAprovarEscala($contexto, $sessao->ebiId, $sessao->igrejaId)) {
                 throw new ProblemException('aprovador_invalido', 'Aprovador inválido', 403, 'Você não pode aprovar a escala deste EBI.');
@@ -384,7 +407,7 @@ class GerenciadorEscala implements GerirEscala
                 throw new ProblemException('escala_em_estado_invalido', 'Escala em estado inválido', 409, 'Esta escala já está aprovada.');
             }
 
-            if (! in_array($sessao->status, self::STATUS_SESSAO_ACEITOS, true)) {
+            if (! $this->sessoes->aceita($sessao)) {
                 throw new ProblemException('sessao_em_estado_invalido', 'Sessão em estado inválido', 409, 'Só é possível aprovar a escala de uma sessão prevista ou aberta.');
             }
 
@@ -430,7 +453,7 @@ class GerenciadorEscala implements GerirEscala
     {
         return $this->trava->executar($escalaId, function (Escala $escala) use ($escalaId, $membros, $contexto, $autorId): Escala {
             $this->dona->garantirGerir($escalaId, $contexto);
-            $sessao = $this->sessao((string) $escala->sessao_id);
+            $sessao = $this->sessoes->intervalo((string) $escala->sessao_id);
 
             if ($sessao->status !== 'encerrada') {
                 throw new ProblemException('sessao_em_estado_invalido', 'Sessão em estado inválido', 409, 'Só é possível registrar a presença da equipe depois de encerrar a sessão.');
@@ -485,89 +508,50 @@ class GerenciadorEscala implements GerirEscala
     }
 
     /**
-     * Persiste a alteracao. Por padrao desfaz a aprovacao: volta a prevista,
-     * copia o divisor atual do EBI, mantem a confirmacao e cancela as trocas
-     * pendentes. Num acrescimo (`$acrescimo`) a aprovacao fica como esta: a
-     * dona so aumenta a equipe, o divisor e o da aprovacao e as trocas seguem.
+     * Membros que a copia leva, por `usuario_id` -> funcao (spec §6): a dona da
+     * equipe entra uma unica vez e como coordenadora; a coordenadora que nao e
+     * a dona da equipe (substituta na origem) fica de fora.
+     *
+     * @return array<string, string>
      */
-    private function salvarAlteracao(Escala $escala, IntervaloSessao $sessao, ?string $autorId, bool $acrescimo = false): Escala
+    private function membrosParaCopia(Escala $origem, EquipeRef $equipe): array
     {
-        if ($acrescimo) {
-            $this->auditoria->registrar([
-                'acao' => 'escala.alterada',
-                'recurso' => 'escala',
-                'ator_id' => $autorId,
-                'origem' => 'api',
-                'escopo' => 'ebi:'.$sessao->ebiId,
-                'metadados_minimizados' => [
-                    'escala_id' => (string) $escala->id,
-                    'sessao_id' => $sessao->id,
-                    'voltou_prevista' => false,
-                    'estimativa_participantes' => (int) $escala->estimativa_participantes,
-                    'trocas_canceladas' => 0,
-                ],
-            ]);
+        $donaId = $equipe->coordenadoraId;
+        $funcoes = [];
 
-            return $escala->refresh();
+        foreach ($origem->membros()->ativos()->get() as $membro) {
+            $usuarioId = (string) $membro->usuario_id;
+            $funcao = (string) $membro->funcao;
+
+            if ($funcao === EscalaMembro::FUNCAO_COORDENADORA && $usuarioId !== $donaId) {
+                continue;
+            }
+
+            if ($usuarioId === $donaId) {
+                $funcao = EscalaMembro::FUNCAO_COORDENADORA;
+            }
+
+            if (($funcoes[$usuarioId] ?? null) === EscalaMembro::FUNCAO_COORDENADORA) {
+                continue;
+            }
+
+            $funcoes[$usuarioId] = $funcao;
         }
 
-        $voltouPrevista = $escala->status !== Escala::STATUS_PREVISTA;
-        $ebi = $this->ebi($sessao->ebiId);
-
-        $escala->forceFill([
-            'status' => Escala::STATUS_PREVISTA,
-            'aprovado_por' => null,
-            'aprovado_em' => null,
-            'participantes_por_auxiliar' => $ebi->participantesPorAuxiliar,
-        ])->save();
-
-        $canceladas = $this->trocas->cancelarPendentes((string) $escala->id, null, 'escala alterada', $autorId);
-
-        $this->auditoria->registrar([
-            'acao' => 'escala.alterada',
-            'recurso' => 'escala',
-            'ator_id' => $autorId,
-            'origem' => 'api',
-            'escopo' => 'ebi:'.$sessao->ebiId,
-            'metadados_minimizados' => [
-                'escala_id' => (string) $escala->id,
-                'sessao_id' => $sessao->id,
-                'voltou_prevista' => $voltouPrevista,
-                'estimativa_participantes' => (int) $escala->estimativa_participantes,
-                'trocas_canceladas' => $canceladas,
-            ],
-        ]);
-
-        return $escala->refresh();
+        return $funcoes;
     }
 
-    /**
-     * Intervalo da sessao pelo id; inexistente e 404 (sem olhar o status).
-     */
-    private function sessao(string $sessaoId): IntervaloSessao
+    private function equipeRef(string $equipeId): EquipeRef
     {
-        return $this->sessoes->intervalos([$sessaoId])[$sessaoId]
-            ?? throw new ProblemException('not_found', 'Recurso não encontrado', 404, 'Sessão não encontrada.');
-    }
+        $equipe = Equipe::query()->find($equipeId)
+            ?? throw new ProblemException('not_found', 'Recurso não encontrado', 404, 'Equipe da escala não encontrada.');
 
-    /**
-     * Sessao que aceita escala: `prevista` ou `aberta`. Inexistente e 404;
-     * cancelada/encerrada e 409.
-     */
-    private function sessaoEditavel(string $sessaoId): IntervaloSessao
-    {
-        $sessao = $this->sessao($sessaoId);
-
-        if (! in_array($sessao->status, self::STATUS_SESSAO_ACEITOS, true)) {
-            throw new ProblemException(
-                'sessao_em_estado_invalido',
-                'Sessão em estado inválido',
-                409,
-                'Só é possível montar a escala de uma sessão prevista ou aberta.',
-            );
-        }
-
-        return $sessao;
+        return new EquipeRef(
+            (string) $equipe->id,
+            (string) $equipe->ebi_id,
+            (string) $equipe->igreja_id,
+            (string) $equipe->coordenadora_id,
+        );
     }
 
     private function ebi(string $ebiId): EbiDados
@@ -611,11 +595,32 @@ class GerenciadorEscala implements GerirEscala
      */
     private function equipeValida(IntervaloSessao $sessao, string $equipeId, ContextoDecisao $contexto): Equipe
     {
+        return $this->garantirEquipeValida($equipeId, Equipe::query()->find($equipeId), $sessao, $contexto);
+    }
+
+    /**
+     * Releitura da equipe sob trava, dentro da transacao da criacao: uma
+     * transferencia da equipe concluida entre a validacao e a escrita nao pode
+     * gerar escala com a dona antiga (spec §3.2.A).
+     */
+    private function equipeTravada(IntervaloSessao $sessao, string $equipeId, ContextoDecisao $contexto): Equipe
+    {
+        $equipe = trim($equipeId) === ''
+            ? null
+            : Equipe::query()->whereKey($equipeId)->lockForUpdate()->first();
+
+        return $this->garantirEquipeValida($equipeId, $equipe, $sessao, $contexto);
+    }
+
+    /**
+     * Regras da equipe de origem, compartilhadas pela leitura simples e pela
+     * releitura sob trava.
+     */
+    private function garantirEquipeValida(string $equipeId, ?Equipe $equipe, IntervaloSessao $sessao, ContextoDecisao $contexto): Equipe
+    {
         if (trim($equipeId) === '') {
             throw new ProblemException('equipe_obrigatoria', 'Equipe obrigatória', 422, 'Informe a equipe da coordenadora que monta esta escala.');
         }
-
-        $equipe = Equipe::query()->find($equipeId);
 
         if ($equipe !== null
             && (string) $equipe->ebi_id === $sessao->ebiId

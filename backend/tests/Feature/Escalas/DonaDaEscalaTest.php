@@ -189,9 +189,10 @@ it('a dona atuando como auxiliar nao escreve na propria escala', function () {
 
 it('a chefe que e dona da equipe pode escolher oferta', function () {
     $c = cenarioEscala();
-    $escala = escalaParaEscrita($c);
-    // A chefe monta a propria escala: a equipe e dela.
+    // A chefe monta a propria escala: a equipe e dela antes da escala nascer,
+    // porque a dona da escala e copiada da equipe na criacao.
     $c['equipe']->forceFill(['coordenadora_id' => $c['chefe']->id])->save();
+    $escala = escalaParaEscrita($c);
 
     expect(app(DonaDaEscala::class)->podeEscolherOferta((string) $escala->id, contextoDona((string) $c['chefe']->id, 'coordenadora_chefe')))->toBeTrue();
 });

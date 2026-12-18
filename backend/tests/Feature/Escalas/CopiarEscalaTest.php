@@ -606,6 +606,41 @@ it('falha na auditoria escala.copiada desfaz a copia inteira', function () {
         ->and(EventoAuditoria::query()->whereIn('acao', ['escala.criada', 'escala.copiada'])->count())->toBe(0);
 });
 
+// A17d: a dona da equipe entra na copia uma unica vez, como coordenadora,
+// mesmo que na origem estivesse como auxiliar; a substituta que exercia a
+// coordenacao na origem nao e copiada (spec §6 C). Sem isso, a dona entraria
+// duas vezes (auxiliar da origem + coordenadora) e a copia estouraria 422
+// `membro_ja_escalado`.
+it('a dona da equipe entra uma vez como coordenadora mesmo sendo auxiliar na origem', function () {
+    $c = cpCenario();
+    $substituta = membroEscala('coordenadora', 'ebi', $c['ebi']->id);
+
+    EscalaMembro::factory()->for($c['escala'])->create([
+        'usuario_id' => $substituta->id,
+        'funcao' => EscalaMembro::FUNCAO_COORDENADORA,
+    ]);
+    EscalaMembro::factory()->for($c['escala'])->create([
+        'usuario_id' => $c['coord']->id,
+        'funcao' => EscalaMembro::FUNCAO_AUXILIAR,
+    ]);
+
+    $resposta = cpCopiar($c['coord'], $c['escala']->id, $c['destino']->id)->assertStatus(201);
+
+    $destino = cpEscalaDaSessao($c['destino']->id);
+    $esperados = collect([$c['coord']->id, $c['a1']->id, $c['a2']->id, $c['a3']->id])
+        ->map(fn ($id): string => (string) $id)
+        ->sort()
+        ->values()
+        ->all();
+
+    expect($resposta->json('escala.dona_id'))->toBe((string) $c['coord']->id)
+        ->and(cpUsuariosDa($destino))->toBe($esperados)
+        ->and($destino->membros()->where('usuario_id', $c['coord']->id)->count())->toBe(1)
+        ->and($destino->membros()->where('usuario_id', $c['coord']->id)->value('funcao'))
+        ->toBe(EscalaMembro::FUNCAO_COORDENADORA)
+        ->and($destino->membros()->where('usuario_id', $substituta->id)->exists())->toBeFalse();
+});
+
 it('o membro copiado ve a nova escala em minhas escalas', function () {
     $c = cpCenario();
 
@@ -676,9 +711,10 @@ it('o resumo do EBI traz equipe_id sem mudar os campos antigos', function () {
 
     expect(array_keys($comEscala))->toBe([
         'sessao_id', 'inicio_previsto', 'fim_previsto', 'sessao_status',
-        'escala_id', 'equipe_id', 'situacao', 'confirmados', 'membros',
+        'escala_id', 'equipe_id', 'dona_id', 'dona_nome', 'situacao', 'confirmados', 'membros',
     ])
         ->and($comEscala['equipe_id'])->toBe((string) $c['equipe']->id)
+        ->and($comEscala['dona_id'])->toBe((string) $c['coord']->id)
         ->and($comEscala['escala_id'])->toBe((string) $c['escala']->id)
         ->and($semEscala['equipe_id'])->toBeNull()
         ->and($semEscala['escala_id'])->toBeNull();
@@ -699,6 +735,7 @@ it('carrega a equipe do destino uma vez por copia e revalida cada membro', funct
         (string) $c['destino']->id,
         $contexto,
         (string) $c['coord']->id,
+        true,
     ));
 
     $segundoDestino = cpSessao($c, '2026-12-20');
@@ -715,6 +752,7 @@ it('carrega a equipe do destino uma vez por copia e revalida cada membro', funct
         (string) $segundoDestino->id,
         $contexto,
         (string) $c['coord']->id,
+        true,
     ));
 
     expect(cpEscalaDaSessao($c['destino']->id)->membros()->count())->toBe(3)

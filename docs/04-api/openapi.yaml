@@ -1191,6 +1191,51 @@ paths:
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
+  /equipes/{id}/transfer-owner:
+    post:
+      tags: [escalas]
+      summary: Passar a condução da equipe para outra coordenadora
+      description: >-
+        Continuidade da equipe (ADR-0037). Exige `equipe.gerenciar`. Quem pode
+        transferir: a dona da equipe atuando como coordenação com vínculo
+        vigente hoje, a `coordenadora_chefe` ou o `adm_igreja` que alcança o EBI
+        (403 `nao_e_coordenadora_do_ebi`). O destino precisa ser coordenadora
+        vigente hoje no mesmo EBI (422 `coordenadora_invalida`), diferente da
+        atual (422 `nada_a_transferir`) e sem equipe no EBI (409
+        `equipe_existente`, sem fundir equipes). Troca a dona e, na mesma
+        transação, a condução das escalas `prevista`/`aberta` da equipe que
+        ainda eram da dona antiga: a atual sai e a nova entra confirmada, sem
+        mexer em quem é auxiliar; a aprovação é mantida (o status só volta a
+        `prevista` se a equipe mínima deixar de ser atingida). Escalas que a
+        nova dona não pode assumir ficam
+        com a dona antiga e voltam em `escalas_ignoradas` com o motivo. A nova
+        dona é retirada do quadro de membros da equipe. Registra
+        `equipe.dona_transferida`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/XActingScope'
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TransferirDonaInput' }
+      responses:
+        '200':
+          description: Equipe transferida
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TransferirEquipeResultado' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
   /ebis/{id}/schedules:
     get:
       tags: [escalas]
@@ -1342,16 +1387,19 @@ paths:
       tags: [escalas]
       summary: Copiar a escala para outra sessão do mesmo EBI
       description: >-
-        `{id}` e a escala de origem. Exige `escala.gerenciar` e a dona da
-        escala, a `coordenadora_chefe` ou o `adm_igreja` do território (403
+        `{id}` e a escala de origem. Exige `escala.gerenciar` e a dona atual da
+        equipe da origem — a dona histórica da escala não basta — ou a
+        `coordenadora_chefe`/`adm_igreja` que alcança o EBI (403
         `nao_e_dona_da_escala`); a origem pode estar em sessao de qualquer
         status. O destino precisa ser do mesmo EBI (422 `sessao_fora_do_ebi`),
         estar `prevista` ou `aberta` (409 `sessao_em_estado_invalido`) e nao
         ter escala (409 `escala_existente`). A escala nova nasce `prevista`,
-        com a mesma equipe e estimativa, e so os membros ativos elegiveis na
-        data do destino; quem nao passa vai em `ignorados` e nao derruba a
-        copia. Nao copia aprovacao, confirmacoes, trocas, vagas nem presenca.
-        Registra `escala.copiada`.
+        com a mesma equipe e estimativa, a dona da equipe como `dona_id` e como
+        membro `coordenadora` (uma unica vez, mesmo que na origem ela fosse
+        auxiliar); a substituta que exercia a coordenacao na origem nao e
+        copiada. So os membros ativos elegiveis na data do destino entram; quem
+        nao passa vai em `ignorados` e nao derruba a copia. Nao copia aprovacao,
+        confirmacoes, trocas, vagas nem presenca. Registra `escala.copiada`.
       security:
         - bearerAuth: []
       parameters:
@@ -1369,6 +1417,48 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/CopiarEscalaResultado' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /schedules/{id}/transfer-owner:
+    post:
+      tags: [escalas]
+      summary: Passar a condução da escala para outra coordenadora
+      description: >-
+        Continuidade da escala (ADR-0037). Exige `escala.gerenciar`. Quem pode
+        transferir: a dona da escala atuando como coordenação com vínculo
+        vigente hoje, a `coordenadora_chefe` ou o `adm_igreja` que alcança o EBI
+        (403 `nao_e_coordenadora_do_ebi`). Qualquer coordenadora vigente hoje no
+        EBI pode assumir para si (403 `so_pode_assumir_para_si` ao indicar
+        outra pessoa); para indicar terceiros é preciso ser a dona ou a
+        supervisão (403 `sem_permissao`). O destino precisa ser coordenadora
+        vigente hoje e na data da sessão (422 `coordenadora_invalida`),
+        diferente da atual (422 `nada_a_transferir`) e não ser auxiliar ativa da
+        escala (422 `membro_ja_escalado`). Só com a sessão `prevista` ou `aberta`
+        (409 `sessao_em_estado_invalido`). A dona atual tem o membro marcado
+        como `substituido` e sai da escala; a nova entra confirmada, sem mexer
+        em quem é auxiliar; a aprovação é mantida (o status só volta a
+        `prevista` se a equipe mínima deixar de ser atingida). Ofertas pendentes
+        das vagas da escala são descartadas. Registra `escala.dona_transferida`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/XActingScope'
+        - $ref: '#/components/parameters/SessaoId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TransferirDonaInput' }
+      responses:
+        '200':
+          description: Escala transferida
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EscalaEnvelope' }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
@@ -3876,6 +3966,17 @@ components:
         coordenadora_id: { type: string }
         coordenadora_nome: { type: string }
         coordenadora_sem_vinculo: { type: boolean }
+        pode_transferir:
+          type: boolean
+          description: >-
+            ADR-0037: a dona da equipe (atuando como coordenação, com vínculo
+            vigente hoje) ou a supervisão que alcança o EBI. Calculada com o
+            alcance de `equipe.gerenciar` do leitor.
+        pode_assumir:
+          type: boolean
+          description: >-
+            ADR-0037: coordenadora vigente hoje no EBI, sem equipe no EBI. A
+            dona atual não assume a própria equipe.
         membros:
           type: array
           items: { $ref: '#/components/schemas/MembroDaEquipe' }
@@ -3888,6 +3989,8 @@ components:
         coordenadora_nome: { type: string }
         coordenadora_sem_vinculo: { type: boolean }
         quantidade_membros: { type: integer }
+        pode_transferir: { type: boolean }
+        pode_assumir: { type: boolean }
     MembroDaEquipe:
       type: object
       properties:
@@ -3961,6 +4064,41 @@ components:
             properties:
               usuario_id: { type: string }
               motivo: { type: string, enum: [membro_inelegivel] }
+    TransferirDonaInput:
+      type: object
+      required: [coordenadora_id]
+      properties:
+        coordenadora_id:
+          type: string
+          description: >-
+            ULID da coordenadora que assume a condução (ADR-0037). Precisa ter
+            vínculo vigente hoje no mesmo EBI e, no caso da escala, também na
+            data da sessão.
+        motivo:
+          type: string
+          enum: [falta_na_sessao, afastamento, redistribuicao, outro]
+          default: outro
+          description: Motivo da transferência; sem texto livre (privacidade).
+    TransferirEquipeResultado:
+      type: object
+      properties:
+        equipe: { $ref: '#/components/schemas/Equipe' }
+        escalas_atualizadas:
+          type: array
+          description: Ids das escalas da equipe que passaram para a nova dona.
+          items: { type: string }
+        escalas_ignoradas:
+          type: array
+          description: >-
+            Escalas da equipe que continuam com a dona antiga porque a nova não
+            pode assumi-las; o `motivo` é o código do problema, nunca texto
+            livre.
+          items:
+            type: object
+            required: [escala_id, motivo]
+            properties:
+              escala_id: { type: string }
+              motivo: { type: string, enum: [coordenadora_invalida, membro_ja_escalado] }
     PendenciasEscala:
       type: object
       required:
@@ -4003,6 +4141,12 @@ components:
         sessao_status: { type: string }
         escala_id: { type: [string, 'null'] }
         equipe_id: { type: [string, 'null'] }
+        dona_id:
+          type: [string, 'null']
+          description: Dona da escala (ADR-0037); nulo sem escala.
+        dona_nome:
+          type: [string, 'null']
+          description: Nome da dona da escala; nulo sem escala.
         situacao:
           type: string
           enum: [sem_escala, cancelada, abaixo_do_minimo, aguardando_aprovacao, aprovada]
@@ -4043,6 +4187,22 @@ components:
         pode_gerir:
           type: boolean
           description: Dona da escala (atuando como coordenadora) ou supervisão (`coordenadora_chefe`, `adm_igreja`).
+        dona_id:
+          type: string
+          description: Dona da condução da escala (ADR-0037).
+        dona_nome: { type: string }
+        pode_transferir_conducao:
+          type: boolean
+          description: >-
+            ADR-0037: a dona (atuando como coordenação com vínculo vigente
+            hoje), a `coordenadora_chefe` ou o `adm_igreja` que alcança o EBI, e
+            só com a sessão `prevista`/`aberta`. Calculada com o alcance de
+            `escala.gerenciar` do leitor.
+        pode_assumir_conducao:
+          type: boolean
+          description: >-
+            ADR-0037: coordenadora vigente hoje no EBI que ainda não é a dona,
+            só com a sessão `prevista`/`aberta`.
         pode_escolher_oferta:
           type: boolean
           description: Só a dona escolhe a oferta de uma vaga; a chefia apenas acompanha.

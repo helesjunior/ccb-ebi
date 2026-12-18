@@ -13,6 +13,8 @@
  *   - criar:    id = sessao,  alvo = equipe (o ator entra como coordenadora)
  *   - copiar:   id = escala de origem, alvo = sessao de destino
  *   - desfazer: id = escala,  alvo ignorado
+ *   - transferir: id = escala, alvo = nova dona
+ *   - transferir_equipe: id = equipe, alvo = nova coordenadora
  *   - decidir:  id = troca,   alvo = substituto
  *   - contingencia: id = sessao, alvo = participantes separados por virgula
  *   escopo = `ebi:<id>`.
@@ -20,6 +22,7 @@
  * Imprime `ok` ou `code:<problema>` na primeira linha.
  */
 
+use App\Domain\Escalas\Contracts\GerirDonaEscala;
 use App\Domain\Escalas\Contracts\GerirEscala;
 use App\Domain\Escalas\Contracts\GerirTrocaEscala;
 use App\Domain\Escalas\Contracts\GerirVagaEscala;
@@ -65,8 +68,10 @@ try {
             $usuarioId,
             $alvo,
         ),
-        'copiar' => $app->make(GerirEscala::class)->copiar($id, $alvo, $contexto, $usuarioId),
+        'copiar' => $app->make(GerirEscala::class)->copiar($id, $alvo, $contexto, $usuarioId, false),
         'desfazer' => $app->make(GerirEscala::class)->desfazer($id, $contexto, $usuarioId),
+        'transferir' => $app->make(GerirDonaEscala::class)->transferirEscala($id, $alvo, $contexto, $usuarioId, true, 'falta_na_sessao'),
+        'transferir_equipe' => $app->make(GerirDonaEscala::class)->transferirEquipe($id, $alvo, $contexto, $usuarioId, true, 'falta_na_sessao'),
         'decidir' => $app->make(GerirTrocaEscala::class)->decidir($id, 'aprovar', $alvo, null, $contexto, $usuarioId),
         'contingencia' => $app->make(RegistrarPresenca::class)->registrarContingenciaLote($id, explode(',', $alvo), 'lista em papel', $usuarioId),
         default => throw new RuntimeException("Acao desconhecida: {$acao}"),

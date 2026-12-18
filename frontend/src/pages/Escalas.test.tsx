@@ -699,3 +699,110 @@ describe('tela de escalas', () => {
     expect(chamouCandidatas()).toBe(true)
   })
 })
+
+describe('tela de escalas: continuidade (ADR-0037)', () => {
+  beforeEach(() => {
+    get.mockClear()
+    post.mockReset()
+    toastSuccess.mockReset()
+  })
+
+  /** Detalhe controlado, com a Nina como coordenadora vigente do EBI. */
+  function responderConducao(escala: Record<string, unknown>) {
+    responderDetalhe(escala)
+    const base = get.getMockImplementation()!
+    get.mockImplementation((rota: string, ...resto: unknown[]) => {
+      if (rota === '/ebis/{id}/team') {
+        return Promise.resolve({
+          data: {
+            data: [
+              { usuario_id: 'u-1', nome: 'Ana', papeis: ['coordenadora'] },
+              { usuario_id: 'u-nova', nome: 'Nina', papeis: ['coordenadora'] },
+            ],
+          },
+        })
+      }
+      return base(rota, ...resto)
+    })
+  }
+
+  async function abrirDetalhe() {
+    fireEvent.click(await screen.findByRole('button', { name: /detalhe/i }))
+  }
+
+  it('mostra a coluna Dona com o nome da dona da escala', async () => {
+    responderResumo('abaixo_do_minimo')
+    const base = get.getMockImplementation()!
+    get.mockImplementation((rota: string, ...resto: unknown[]) => {
+      if (rota === '/ebis/{id}/schedules') {
+        return Promise.resolve({ data: { data: [resumo('abaixo_do_minimo', { dona_id: 'u-1', dona_nome: 'Dona Zeta' })] } })
+      }
+      return base(rota, ...resto)
+    })
+    render(<Escalas contexto={contexto} papeis={['coordenadora']} usuario={usuario} />)
+
+    expect(await screen.findByText('Dona Zeta')).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: /^dona$/i })).toBeInTheDocument()
+  })
+
+  it('sem as flags nao mostra Passar nem Assumir a conducao', async () => {
+    responderConducao(detalhe({ pode_transferir_conducao: false, pode_assumir_conducao: false }))
+    render(<Escalas contexto={contexto} papeis={['coordenadora']} usuario={usuario} />)
+
+    await abrirDetalhe()
+    await screen.findByText('Ana')
+    expect(screen.queryByRole('button', { name: /passar a condução/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /assumir a condução/i })).not.toBeInTheDocument()
+  })
+
+  it('pode_transferir_conducao abre o dialogo e envia coordenadora e motivo', async () => {
+    responderConducao(detalhe({ dona_id: 'u-1', pode_transferir_conducao: true }))
+    post.mockResolvedValue({ data: { escala: detalhe({ dona_id: 'u-nova' }) } })
+    render(<Escalas contexto={contexto} papeis={['coordenadora']} usuario={usuario} />)
+
+    await abrirDetalhe()
+    fireEvent.click(await screen.findByRole('button', { name: /passar a condução/i }))
+    fireEvent.click(await screen.findByLabelText(/nova coordenadora/i))
+    fireEvent.click(await screen.findByRole('option', { name: /nina/i }))
+    fireEvent.click(screen.getByRole('button', { name: /^transferir$/i }))
+
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+    expect(post).toHaveBeenCalledWith('/schedules/{id}/transfer-owner', expect.objectContaining({
+      params: { path: { id: 'esc-1' } },
+      body: expect.objectContaining({ coordenadora_id: 'u-nova', motivo: expect.any(String) }),
+    }))
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Condução transferida.'))
+  })
+
+  it('422 do servidor mantem o dialogo aberto e mostra o problema', async () => {
+    responderConducao(detalhe({ dona_id: 'u-1', pode_transferir_conducao: true }))
+    post.mockResolvedValue({ error: { status: 422, code: 'membro_ja_escalado', detail: 'Esta pessoa já está na escala desta sessão como auxiliar.' } })
+    render(<Escalas contexto={contexto} papeis={['coordenadora']} usuario={usuario} />)
+
+    await abrirDetalhe()
+    fireEvent.click(await screen.findByRole('button', { name: /passar a condução/i }))
+    fireEvent.click(await screen.findByLabelText(/nova coordenadora/i))
+    fireEvent.click(await screen.findByRole('option', { name: /nina/i }))
+    fireEvent.click(screen.getByRole('button', { name: /^transferir$/i }))
+
+    expect((await screen.findAllByText(/já está na escala desta sessão/i)).length).toBeGreaterThan(0)
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(toastSuccess).not.toHaveBeenCalled()
+  })
+
+  it('pode_assumir_conducao confirma e envia o proprio id com motivo outro', async () => {
+    responderConducao(detalhe({ dona_id: 'u-1', pode_assumir_conducao: true }))
+    post.mockResolvedValue({ data: { escala: detalhe({ dona_id: 'u-coord' }) } })
+    render(<Escalas contexto={contexto} papeis={['coordenadora']} usuario={usuario} />)
+
+    await abrirDetalhe()
+    fireEvent.click(await screen.findByRole('button', { name: /^assumir a condução$/i }))
+    const dialogo = await screen.findByRole('dialog')
+    fireEvent.click(within(dialogo).getByRole('button', { name: /^assumir a condução$/i }))
+
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+    expect(post).toHaveBeenCalledWith('/schedules/{id}/transfer-owner', expect.objectContaining({
+      body: expect.objectContaining({ coordenadora_id: 'u-coord', motivo: 'outro' }),
+    }))
+  })
+})

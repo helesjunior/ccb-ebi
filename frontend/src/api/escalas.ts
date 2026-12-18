@@ -286,6 +286,65 @@ export async function copiarEscala(
   return { data: data?.escala, ignorados: data?.ignorados, error }
 }
 
+/** Motivos aceitos na transferência de condução (sem texto livre, por privacidade). */
+export type MotivoTransferencia = 'falta_na_sessao' | 'afastamento' | 'redistribuicao' | 'outro'
+
+/**
+ * Chave de idempotência por tentativa: repetir a mesma chamada não repete a
+ * ação no servidor. Cai num valor aleatório quando `crypto.randomUUID` não
+ * existe (jsdom antigo em teste).
+ */
+function chaveIdempotente(): string {
+  return (
+    globalThis.crypto?.randomUUID?.() ??
+    `t-${Date.now()}-${Math.random().toString(16).slice(2)}`
+  )
+}
+
+/** Passa a condução de uma escala para outra coordenadora (ADR-0037). */
+export async function transferirDonaEscala(
+  escalaId: string,
+  coordenadoraId: string,
+  motivo: MotivoTransferencia = 'outro',
+): Promise<{ data?: Escala; error?: unknown }> {
+  const { data, error } = await api.POST('/schedules/{id}/transfer-owner', {
+    params: { path: { id: escalaId } },
+    headers: { ...cabecalhos(), 'Idempotency-Key': chaveIdempotente() },
+    body: { coordenadora_id: coordenadoraId, motivo },
+  })
+  return { data: data?.escala, error }
+}
+
+/**
+ * Passa a equipe e as escalas dela para outra coordenadora (ADR-0037). As
+ * escalas que a nova dona não pode assumir voltam em `escalasIgnoradas`.
+ */
+export async function transferirDonaEquipe(
+  equipeId: string,
+  coordenadoraId: string,
+  motivo: MotivoTransferencia = 'outro',
+): Promise<{
+  data?: Equipe
+  escalasAtualizadas?: string[]
+  escalasIgnoradas?: {
+    escala_id: string
+    motivo: 'coordenadora_invalida' | 'membro_ja_escalado'
+  }[]
+  error?: unknown
+}> {
+  const { data, error } = await api.POST('/equipes/{id}/transfer-owner', {
+    params: { path: { id: equipeId } },
+    headers: { ...cabecalhos(), 'Idempotency-Key': chaveIdempotente() },
+    body: { coordenadora_id: coordenadoraId, motivo },
+  })
+  return {
+    data: data?.equipe,
+    escalasAtualizadas: data?.escalas_atualizadas,
+    escalasIgnoradas: data?.escalas_ignoradas,
+    error,
+  }
+}
+
 /** Sugestão de presença da equipe: só as vagas informadas mudam. */
 export async function registrarPresencaEquipe(
   escalaId: string,

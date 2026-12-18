@@ -41,6 +41,7 @@ class ConsultaEscala implements ConsultarEscala
         private readonly DetectorConflito $conflitos,
         private readonly DonaDaEscala $dona,
         private readonly ConsultarVagaEscala $vagas,
+        private readonly SessaoDaEscala $sessoesDaEscala,
     ) {}
 
     public function detalhe(string $escalaId, EscalaVisao $visao): ?array
@@ -111,6 +112,10 @@ class ConsultaEscala implements ConsultarEscala
         $nomes = $this->equipe->nomes($usuarioIds);
         $conflitos = $this->conflitos->conflitos($usuarioIds, $sessao, (string) $escala->id);
         $podeGerir = $visao->contexto !== null && $this->dona->podeGerir((string) $escala->id, $visao->contexto);
+        $escalaId = (string) $escala->id;
+        $donaId = (string) $escala->dona_id;
+        // A conducao so muda enquanto a sessao aceita alteracao (prevista/aberta).
+        $aceitaAlteracao = $this->sessoesDaEscala->aceita($sessao);
 
         return [
             'id' => (string) $escala->id,
@@ -149,8 +154,16 @@ class ConsultaEscala implements ConsultarEscala
             'presenca_equipe_pendente' => $sessao->status === 'encerrada'
                 && $membros->contains(fn (EscalaMembro $membro): bool => $membro->status !== EscalaMembro::STATUS_SUBSTITUIDO && $membro->presente === null),
             'equipe' => $this->equipeDaEscala($escala),
+            'dona_id' => $donaId,
+            'dona_nome' => $donaId === '' ? '' : ($this->equipe->nomes([$donaId])[$donaId] ?? ''),
             // Sem contexto resolvido os booleanos sao falsos.
             'pode_gerir' => $podeGerir,
+            'pode_transferir_conducao' => $visao->contexto !== null
+                && $aceitaAlteracao
+                && $this->dona->podeTransferir($escalaId, $visao->contexto, $visao->alcanca),
+            'pode_assumir_conducao' => $visao->contexto !== null
+                && $aceitaAlteracao
+                && $this->dona->podeAssumir($escalaId, $visao->contexto, $visao->alcanca),
             'pode_escolher_oferta' => $visao->contexto !== null && $this->dona->podeEscolherOferta((string) $escala->id, $visao->contexto),
             // A dona e a supervisao veem os nomes de quem se ofereceu; quem tem
             // `escala.ler` ve contagem e quem foi escolhido; quem entrou so pela
@@ -321,10 +334,15 @@ class ConsultaEscala implements ConsultarEscala
         $ids = array_map(fn ($sessao): string => $sessao->id, $sessoes);
         $intervalos = $this->sessoes->intervalos($ids);
         $escalas = Escala::query()->whereIn('sessao_id', $ids)->with('membros')->get()->keyBy('sessao_id');
+        $donaIds = $escalas->map(fn (Escala $escala): string => (string) $escala->dona_id)
+            ->filter(fn (string $id): bool => $id !== '')
+            ->unique()->values()->all();
+        $nomesDonas = $donaIds === [] ? [] : $this->equipe->nomes($donaIds);
 
-        return array_map(function ($sessao) use ($escalas, $intervalos): array {
+        return array_map(function ($sessao) use ($escalas, $intervalos, $nomesDonas): array {
             $escala = $escalas->get($sessao->id);
             $intervalo = $intervalos[$sessao->id];
+            $donaId = $escala === null ? '' : (string) $escala->dona_id;
 
             return [
                 'sessao_id' => $sessao->id,
@@ -333,6 +351,8 @@ class ConsultaEscala implements ConsultarEscala
                 'sessao_status' => $sessao->status,
                 'escala_id' => $escala === null ? null : (string) $escala->id,
                 'equipe_id' => $escala === null ? null : (string) $escala->equipe_id,
+                'dona_id' => $escala === null ? null : $donaId,
+                'dona_nome' => $escala === null ? null : ($nomesDonas[$donaId] ?? ''),
                 'situacao' => $escala === null ? self::SITUACAO_SEM_ESCALA : $this->situacao($escala, $intervalo),
                 'confirmados' => $escala === null ? 0 : $this->confirmados($escala, $intervalo),
                 'membros' => $escala === null ? 0 : $escala->membros->filter(fn (EscalaMembro $m): bool => $m->status !== EscalaMembro::STATUS_SUBSTITUIDO)->count(),

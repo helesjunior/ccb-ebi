@@ -27,14 +27,16 @@ interface GerirEscala
     /**
      * Copia a escala de uma sessao para outra do mesmo EBI: a nova nasce
      * `prevista`, com a mesma equipe e estimativa, e so com os membros ativos
-     * elegiveis na data da sessao de destino. Quem nao passa nao derruba a
-     * copia: volta em `ignorados` com o codigo do motivo (`membro_inelegivel`),
-     * nunca com texto livre. Nao copia aprovacao, confirmacoes, trocas, vagas,
-     * ofertas nem presenca; a origem nao muda.
+     * elegiveis na data da sessao de destino. A conducao e da equipe de origem
+     * (dona da equipe ou supervisao que alcanca o EBI, `$alcanca`); a dona da
+     * equipe entra uma vez, como coordenadora. Quem nao passa na elegibilidade
+     * nao derruba a copia: volta em `ignorados` com o codigo do motivo
+     * (`membro_inelegivel`), nunca com texto livre. Nao copia aprovacao,
+     * confirmacoes, trocas, vagas, ofertas nem presenca; a origem nao muda.
      *
      * @return array{escala: Escala, ignorados: list<array{usuario_id: string, motivo: string}>}
      */
-    public function copiar(string $escalaOrigemId, string $sessaoDestinoId, ContextoDecisao $contexto, ?string $autorId): array;
+    public function copiar(string $escalaOrigemId, string $sessaoDestinoId, ContextoDecisao $contexto, ?string $autorId, bool $alcanca): array;
 
     /**
      * Desfaz a escala de uma sessao prevista ou aberta: remove a escala e os

@@ -14,7 +14,7 @@ Esta ADR registra a correção do modelo: **cada coordenadora tem a sua equipe**
 ### 1. Cada coordenadora monta e mantém a própria equipe
 - Tabelas novas `equipe` (dona = `coordenadora_id`; **uma vigente por coordenadora × EBI**) e `equipe_membro` (`equipe_id` × `usuario_id`, mais `incluido_por`). O quadro guarda a **intenção** da coordenadora, não a autorização: o papel de equipe de cada pessoa é lido **do vínculo de acesso vigente hoje** (`ConsultarEquipeEbi::papeisVigentesHoje`), então quem perde o vínculo sai da conta sozinho.
 - **Uma coordenadora tem no máximo uma equipe vigente por EBI.** A equipe é criada pela própria coordenadora; `coordenadora_chefe` e `adm_igreja` criam em nome de qualquer coordenadora vigente hoje (a chefe herda a operação por ser superconjunto da coordenadora).
-- **Os membros só a dona edita** (`403 nao_e_dona_da_equipe`); chefe e `adm_igreja` leem e supervisionam, mas não mexem na equipe alheia.
+- **Os membros só a dona edita** (`403 nao_e_dona_da_equipe`); chefe e `adm_igreja` leem e supervisionam, mas não mexem na equipe alheia. Exceção: a coordenadora que **assume** a equipe por transferência passa a editá-la, inclusive o quadro deixado pela dona anterior ([ADR-0037](ADR-0037-continuidade-da-escala.md)).
 - Papel novo na matriz: `equipe.gerenciar` (coordenadora, coordenadora_chefe, adm_igreja). Um único gate cobre leitura e escrita da equipe; a regra de "só a dona" é do serviço.
 - **Um auxiliar pode servir a várias coordenadoras** (1..N): não há exclusividade, e nenhuma equipe "rouba" o auxiliar de outra.
 - Só entra na equipe quem tem papel de equipe vigente no EBI ou na igreja dele: `auxiliar` ou `coordenadora`; vínculo vencido (`sem_vinculo`) aparece na leitura mas não é escalável. Outro papel responde `422 membro_inelegivel`.
@@ -29,7 +29,7 @@ Esta ADR registra a correção do modelo: **cada coordenadora tem a sua equipe**
 - **Acréscimo (incluir membro)** preserva a escala aprovada: `status`, `aprovado_por`, `aprovado_em` e `participantes_por_auxiliar` ficam como estão, e as trocas pendentes continuam pendentes.
 - **Retirar membro, mudar a função ou a estimativa** reverte a escala para `prevista`, copia o divisor vigente do EBI para a escala e **cancela as trocas pendentes** (`escala.troca_cancelada`): a aprovação anterior deixou de valer.
 - Pode-se escalar, no dia, **qualquer pessoa da equipe do EBI** — inclusive uma coordenadora atuando como auxiliar.
-- `escala.equipe_id` é imutável depois de criada: a dona não muda de equipe no meio do caminho (trocar a dona fica no backlog).
+- `escala.equipe_id` é imutável depois de criada: a dona não muda de equipe no meio do caminho. A condução da escala e da equipe passou a ser transferível sem tocar no `equipe_id` ([ADR-0037](ADR-0037-continuidade-da-escala.md)).
 
 ### 4. Falta abre vaga; a dona escolhe; a chefe só é avisada
 - Tabelas `vaga_escala` (`aberta`/`preenchida`/`cancelada`; `acrescimo` ou `substituicao`, com `substitui_membro_id` e o snapshot `substituido_usuario_id`) e `oferta_vaga_escala` (`pendente`/`aceita`/`retirada`/`descartada`, com `membro_criado_id` ligando a oferta aceita ao membro criado).
@@ -81,8 +81,8 @@ Esta ADR registra a correção do modelo: **cada coordenadora tem a sua equipe**
 - O backend e o cliente dependem da ordem escala → vaga; qualquer escrita nova em vaga que precise das duas tabelas tem de usar `executarPelaVaga`.
 
 ## Backlog
-- **(a) Coordenadora falta com a sessão aberta:** retirar a dona da escala ou deixar a dona `sem_vinculo` hoje não transfere a escala; a dona continua quem é, e escolher a oferta fica travado (`409 dona_sem_vinculo` só impede abrir vaga). Falta o caminho de "quem assume a escala".
+- **(a) Coordenadora falta com a sessão aberta:** resolvido pelo [ADR-0037](ADR-0037-continuidade-da-escala.md) — a escala passou a ter dona própria (`escala.dona_id`) e a condução pode ser assumida por outra coordenadora do EBI.
 - **(b) Reforço depois do encerramento:** a vaga só existe em sessão `prevista`/`aberta`; não há como incluir gente numa sessão já encerrada (nem para corrigir a presença da equipe).
-- **(c) Transferir a dona:** `escala.equipe_id` é imutável; mudar de equipe/coordenadora no meio exige decisão sobre o que acontece com vagas e ofertas abertas.
+- **(c) Transferir a dona:** resolvido pelo [ADR-0037](ADR-0037-continuidade-da-escala.md) — a condução da escala e da equipe é transferida por endpoints próprios, sem trocar `escala.equipe_id`, com as vagas e ofertas preservadas e a aprovação mantida.
 - **(d) Indicador de "nova atividade" para a chefe:** a chefe vê o painel de vagas e as trocas, mas nada avisa que apareceu vaga ou oferta nova; ela precisa abrir a tela.
 - **(e) Notificação externa (E12):** quem se ofereceu não recebe aviso quando a vaga é preenchida, e a dona não recebe aviso quando alguém se oferece. Fica para o eixo de notificações.
